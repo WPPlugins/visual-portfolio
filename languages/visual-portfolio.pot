@@ -1,0 +1,513 @@
+# Copyright (C) 2017 Visual Portfolio
+# This file is distributed under the same license as the Visual Portfolio package.
+msgid ""
+msgstr ""
+"Project-Id-Version: Visual Portfolio\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"PO-Revision-Date: 2017-MO-DA HO:MI+ZONE\n"
+"Last-Translator: nK <https://nkdev.info>\n"
+"Language-Team: nK <https://nkdev.info>\n"
+"X-Poedit-Basepath: ..\n"
+"X-Poedit-SourceCharset: UTF-8\n"
+"X-Poedit-KeywordsList: __;_e;_n:1,2;_x:1,2c;_ex:1,2c;_nx:4c,1,2;esc_attr__;esc_attr_e;esc_attr_x:1,2c;esc_html__;esc_html_e;esc_html_x:1,2c;_n_noop:1,2;_nx_noop:3c,1,2;__ngettext_noop:1,2\n"
+"X-Poedit-SearchPath-0: .\n"
+"X-Poedit-SearchPathExcluded-0: *.js\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: dist/visual-portfolio/class-visual-portfolio.php:409
+msgid "Small (VP)"
+msgstr ""
+
+#: dist/visual-portfolio/class-visual-portfolio.php:411
+msgid "Medium (VP)"
+msgstr ""
+
+#: dist/visual-portfolio/class-visual-portfolio.php:413
+msgid "Large (VP)"
+msgstr ""
+
+#: dist/visual-portfolio/class-visual-portfolio.php:415
+msgid "Extra Large (VP)"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:231
+msgctxt "Post Type General Name"
+msgid "Portfolio Items"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:233
+msgctxt "Post Type Singular Name"
+msgid "Portfolio Item"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:235, dist/visual-portfolio/classes/class-admin.php:359, dist/visual-portfolio/classes/class-admin.php:697, dist/visual-portfolio/classes/class-admin.php:699, dist/visual-portfolio/classes/class-vc.php:81
+msgid "Visual Portfolio"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:237, dist/visual-portfolio/classes/class-admin.php:361
+msgid "Parent Portfolio Item"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:239
+msgid "All Portfolio Items"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:241
+msgid "View Portfolio Item"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:243
+msgid "Add New Portfolio Item"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:245, dist/visual-portfolio/classes/class-admin.php:369
+msgid "Add New"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:247
+msgid "Edit Portfolio Item"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:249
+msgid "Update Portfolio Item"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:251
+msgid "Search Portfolio Item"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:253, dist/visual-portfolio/classes/class-admin.php:377
+msgid "Not Found"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:255, dist/visual-portfolio/classes/class-admin.php:379
+msgid "Not found in Trash"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:321, dist/visual-portfolio/classes/class-admin.php:325, dist/visual-portfolio/classes/class-admin.php:751, dist/visual-portfolio/classes/class-admin.php:753
+msgid "Categories"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:355
+msgctxt "Post Type General Name"
+msgid "Portfolio Lists"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:357
+msgctxt "Post Type Singular Name"
+msgid "Portfolio List"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:363
+msgid "All Portfolio Lists"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:365
+msgid "View Portfolio List"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:367
+msgid "Add New Portfolio List"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:371
+msgid "Edit Portfolio List"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:373
+msgid "Update Portfolio List"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:375
+msgid "Search Portfolio List"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:531
+msgid "Ready to add your awesome portfolio?"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:533
+msgid "Create your first portfolio list!"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:581
+msgid "Thumbnail"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:643
+msgid "Shortcode"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:719, dist/visual-portfolio/classes/class-admin.php:721
+msgid "Portfolio Items"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:735, dist/visual-portfolio/classes/class-admin.php:737
+msgid "Portfolio Lists"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:839
+msgid "Name & Shortcode"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:855
+msgid "Layout"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:871
+msgid "Items Style"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:887
+msgid "Items Click Action"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:903
+msgid "Filter"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:919
+msgid "Pagination"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:937
+msgid "Preview"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:953
+msgid "Content Source"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:969
+msgid "Custom CSS"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1017
+msgid "Name:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1027
+msgid "Shortcode:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1033
+msgid "Place the shortcode where you want to show the portfolio list."
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1085
+msgid "Tiles"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1087
+msgid "Masonry"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1095
+msgid "Justified"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1175
+msgid "Type:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1207
+msgid "Select tiles type"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1239
+msgid "Columns:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1251
+msgid "Gap:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1261
+msgid "Items Per Page:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1275
+msgid "Stretch"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1301
+msgid "Default"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1303
+msgid "Fly"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1305
+msgid "Emerge"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1307
+msgid "Fade"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1353
+msgid "Show Title"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1367
+msgid "Show Categories"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1379
+msgid "Categories Count:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1395
+msgid "Show Date"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1409
+msgid "Show Excerpt"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1421
+msgid "Excerpt Words Count:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1439
+msgid "Show Icon"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1471
+msgid "Caption Align:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1481
+msgid "Top"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1485, dist/visual-portfolio/classes/class-admin.php:1503, dist/visual-portfolio/classes/class-admin.php:1511, dist/visual-portfolio/classes/class-admin.php:1537, dist/visual-portfolio/classes/class-admin.php:1709, dist/visual-portfolio/classes/class-admin.php:1799
+msgid "Center"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1491, dist/visual-portfolio/classes/class-admin.php:1517, dist/visual-portfolio/classes/class-admin.php:1543, dist/visual-portfolio/classes/class-admin.php:1715, dist/visual-portfolio/classes/class-admin.php:1805
+msgid "Left"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1497, dist/visual-portfolio/classes/class-admin.php:1523, dist/visual-portfolio/classes/class-admin.php:1549, dist/visual-portfolio/classes/class-admin.php:1721, dist/visual-portfolio/classes/class-admin.php:1811
+msgid "Right"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1533
+msgid "Bottom"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1569
+msgid "Overlay Background Color:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1585
+msgid "Overlay Text Color:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1633, dist/visual-portfolio/classes/class-admin.php:1681, dist/visual-portfolio/classes/class-admin.php:1759
+msgid "Disabled"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1639
+msgid "URL"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1645
+msgid "Popup Gallery"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1687
+msgid "Enabled"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1701, dist/visual-portfolio/classes/class-admin.php:1791
+msgid "Align:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1765
+msgid "Paged"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1771, dist/visual-portfolio/templates/items-list/pagination/infinite.php:14, dist/visual-portfolio/templates/items-list/pagination/load-more.php:14
+msgid "Load More"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1777
+msgid "Infinite"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1829
+msgid "Show Arrows"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1839
+msgid "Show Numbers"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1949
+msgid "Specific Posts"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1951
+msgid "Custom Query"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1971
+msgid "Portfolio"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:1983
+msgid "Post-Based"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2021
+msgid "Portfolio items list from <a href=\"%1$s\" target=\"_blank\">%2$s</a>"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2043
+msgid "Data source:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2073
+msgid "Specific Posts:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2127
+msgid "Excluded Posts:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2181
+msgid "Custom Query:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2193
+msgid "Build custom query according to <a href=\"%1$s\">WordPress Codex</a>."
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2211
+msgid "Taxonomies:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2257
+msgid "Taxonomies Relation:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2265
+msgid "OR"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2271
+msgid "AND"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2285
+msgid "Order By:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2293
+msgid "Date"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2299
+msgid "Title"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2305
+msgid "ID"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2317
+msgid "Order Direction:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2325
+msgid "DESC"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2331
+msgid "ASC"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2375
+msgid "Available classes:"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2381
+msgid " - use this classname for each styles you added. It is the main Visual Portfolio wrapper."
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2383
+msgid " - items wrapper."
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2385
+msgid " - single item wrapper."
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2387
+msgid " - filter wrapper."
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-admin.php:2389
+msgid " - pagination wrapper."
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-get-portfolio.php:977
+msgid "F j, Y"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-get-portfolio.php:1387
+msgid "All"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-settings.php:153, dist/visual-portfolio/classes/class-settings.php:155
+msgid "Settings"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-settings.php:187
+msgid "General"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-settings.php:221
+msgid "No Image"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-settings.php:223
+msgid "This image used if featured image of post is not specified."
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-settings.php:231
+msgid "Choose Image"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-settings.php:263
+msgid "Visual Portfolio Settings"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-vc.php:95
+msgid "Select visual portfolio"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-vc.php:111
+msgid "Custom Classes"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-vc.php:125
+msgid "CSS"
+msgstr ""
+
+#: dist/visual-portfolio/classes/class-vc.php:129
+msgid "Design Options"
+msgstr ""
+
+#: dist/visual-portfolio/templates/items-list/pagination/infinite.php:15, dist/visual-portfolio/templates/items-list/pagination/load-more.php:15
+msgid "Loading..."
+msgstr ""
+
+#: dist/visual-portfolio/templates/items-list/pagination/infinite.php:16, dist/visual-portfolio/templates/items-list/pagination/load-more.php:16
+msgid "No More"
+msgstr ""
