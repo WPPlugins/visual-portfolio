@@ -1,9 +1,15 @@
 <?php
 /**
  * Plugin Settings
+ *
+ * @package visual-portfolio
  */
 
-require_once( visual_portfolio()->plugin_path . 'classes/class-settings-api.php' );
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+require_once( visual_portfolio()->plugin_path . 'vendors/class-settings-api.php' );
 
 /**
  * Visual Portfolio Settings Class
@@ -32,11 +38,11 @@ class Visual_Portfolio_Settings {
      *
      * @return bool|string
      */
-    static public function get_option( $option, $section, $default = '' ) {
+    public static function get_option( $option, $section, $default = '' ) {
         $options = get_option( $section );
 
         if ( isset( $options[ $option ] ) ) {
-            return 'off' === $options[ $option ] ? false : ('on' === $options[ $option ] ? true : $options[ $option ]);
+            return 'off' === $options[ $option ] ? false : ( 'on' === $options[ $option ] ? true : $options[ $option ] );
         }
 
         return $default;
@@ -73,7 +79,7 @@ class Visual_Portfolio_Settings {
      */
     public function admin_menu() {
         add_submenu_page(
-            'visual-portfolio',
+            'edit.php?post_type=portfolio',
             esc_html__( 'Settings', 'visual-portfolio' ),
             esc_html__( 'Settings', 'visual-portfolio' ),
             'manage_options',
@@ -87,11 +93,15 @@ class Visual_Portfolio_Settings {
      *
      * @return array
      */
-    function get_settings_sections() {
+    public function get_settings_sections() {
         $sections = array(
             array(
                 'id'    => 'vp_general',
                 'title' => esc_html__( 'General', 'visual-portfolio' ),
+            ),
+            array(
+                'id'    => 'vp_popup_gallery',
+                'title' => esc_html__( 'Popup Gallery', 'visual-portfolio' ),
             ),
         );
 
@@ -103,18 +113,106 @@ class Visual_Portfolio_Settings {
      *
      * @return array settings fields
      */
-    function get_settings_fields() {
+    public function get_settings_fields() {
         $settings_fields = array(
             'vp_general' => array(
                 array(
+                    'name'    => 'portfolio_slug',
+                    'label'   => esc_html__( 'Portfolio slug', 'visual-portfolio' ),
+                    'type'    => 'text',
+                    'default' => 'portfolio',
+                ),
+                array(
+                    'name'    => 'filter_taxonomies',
+                    'label'   => esc_html__( 'Filter Taxonomies', 'visual-portfolio' ),
+                    'desc'    => esc_html__( 'You can show custom taxonomies in the portfolio Filter. Enter some taxonomies by "," separating values. Example: "product_cat,product_tag"', 'visual-portfolio' ),
+                    'type'    => 'text',
+                    'default' => '',
+                ),
+                array(
                     'name'    => 'no_image',
-                    'label'   => esc_html__( 'No Image', 'visual-portfolio' ),
-                    'desc'    => esc_html__( 'This image used if featured image of post is not specified.', 'visual-portfolio' ),
+                    'label'   => esc_html__( 'No image', 'visual-portfolio' ),
+                    'desc'    => esc_html__( 'This image used if the featured image of a post is not specified.', 'visual-portfolio' ),
                     'type'    => 'image',
                     'default' => '',
                     'options' => array(
-                        'button_label' => esc_html__( 'Choose Image', 'visual-portfolio' ),
+                        'button_label' => esc_html__( 'Choose image', 'visual-portfolio' ),
                     ),
+                ),
+            ),
+            'vp_popup_gallery' => array(
+                array(
+                    'name'    => 'show_arrows',
+                    'label'   => esc_html__( 'Show arrows', 'visual-portfolio' ),
+                    'desc'    => esc_html__( 'Arrows to navigate between images.', 'visual-portfolio' ),
+                    'type'    => 'checkbox',
+                    'default' => 'on',
+                ),
+
+                array(
+                    'name'    => 'show_caption',
+                    'label'   => esc_html__( 'Show caption', 'visual-portfolio' ),
+                    'desc'    => esc_html__( 'Below images will be showed caption.', 'visual-portfolio' ),
+                    'type'    => 'checkbox',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'caption_title',
+                    'desc'    => esc_html__( 'Caption Title', 'visual-portfolio' ),
+                    'type'    => 'select',
+                    'default' => 'title',
+                    'options' => array(
+                        'none'        => esc_html__( 'None', 'visual-portfolio' ),
+                        'title'       => esc_html__( 'Image Title', 'visual-portfolio' ),
+                        'caption'     => esc_html__( 'Image Caption', 'visual-portfolio' ),
+                        'alt'         => esc_html__( 'Image Alt', 'visual-portfolio' ),
+                        'description' => esc_html__( 'Image Description', 'visual-portfolio' ),
+                    ),
+                ),
+                array(
+                    'name'    => 'caption_description',
+                    'desc'    => esc_html__( 'Caption Description', 'visual-portfolio' ),
+                    'type'    => 'select',
+                    'default' => 'description',
+                    'options' => array(
+                        'none'        => esc_html__( 'None', 'visual-portfolio' ),
+                        'title'       => esc_html__( 'Image Title', 'visual-portfolio' ),
+                        'caption'     => esc_html__( 'Image Caption', 'visual-portfolio' ),
+                        'alt'         => esc_html__( 'Image Alt', 'visual-portfolio' ),
+                        'description' => esc_html__( 'Image Description', 'visual-portfolio' ),
+                    ),
+                ),
+
+                array(
+                    'name'    => 'show_counter',
+                    'label'   => esc_html__( 'Show images counter', 'visual-portfolio' ),
+                    'desc'    => esc_html__( 'On the top left corner will be showed images counter.', 'visual-portfolio' ),
+                    'type'    => 'checkbox',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'show_zoom_button',
+                    'label'   => esc_html__( 'Show zoom button', 'visual-portfolio' ),
+                    'type'    => 'checkbox',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'show_fullscreen_button',
+                    'label'   => esc_html__( 'Show fullscreen button', 'visual-portfolio' ),
+                    'type'    => 'checkbox',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'show_share_button',
+                    'label'   => esc_html__( 'Show share button', 'visual-portfolio' ),
+                    'type'    => 'checkbox',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'show_close_button',
+                    'label'   => esc_html__( 'Show close button', 'visual-portfolio' ),
+                    'type'    => 'checkbox',
+                    'default' => 'on',
                 ),
             ),
         );
@@ -127,7 +225,7 @@ class Visual_Portfolio_Settings {
      *
      * @return void
      */
-    function print_settings_page() {
+    public function print_settings_page() {
         echo '<div class="wrap">';
         echo '<h2>' . esc_html__( 'Visual Portfolio Settings', 'visual-portfolio' ) . '</h2>';
 

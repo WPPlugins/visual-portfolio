@@ -4,6 +4,14 @@
  *
  * @package visual-portfolio/tinymce
  */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+/**
+ * Class Visual_Portfolio_TinyMCE
+ */
 class Visual_Portfolio_TinyMCE {
     /**
      * Visual_Portfolio_TinyMCE constructor.
@@ -42,12 +50,15 @@ class Visual_Portfolio_TinyMCE {
 
             // get all visual-portfolio post types.
             // Don't use WP_Query on the admin side https://core.trac.wordpress.org/ticket/18408 .
-            $vp_query = get_posts(array(
-                'post_type'      => 'vp_lists',
-                'posts_per_page' => -1,
-                'showposts'      => -1,
-                'paged'          => -1,
-            ));
+            $vp_query = get_posts(
+                array(
+                    'post_type'      => 'vp_lists',
+	                // phpcs:ignore
+                    'posts_per_page' => -1,
+                    'showposts'      => -1,
+                    'paged'          => -1,
+                )
+            );
             foreach ( $vp_query as $post ) {
                 $data_tiny_mce[] = array(
                     'id'    => $post->ID,
@@ -60,8 +71,8 @@ class Visual_Portfolio_TinyMCE {
                 return;
             }
 
-            wp_enqueue_script( 'visual-portfolio-tinymce-localize', visual_portfolio()->plugin_url . 'assets/admin/js/mce-localize.js' );
-            wp_localize_script( 'visual-portfolio-tinymce-localize', 'Visual_Portfolio_TinyMCE_Options', $data_tiny_mce );
+            wp_enqueue_script( 'visual-portfolio-tinymce-localize', visual_portfolio()->plugin_url . 'assets/admin/js/mce-localize.min.js' );
+            wp_localize_script( 'visual-portfolio-tinymce-localize', 'VPTinyMCEOptions', $data_tiny_mce );
         }
     }
 
@@ -73,7 +84,7 @@ class Visual_Portfolio_TinyMCE {
      * @return mixed
      */
     public function mce_external_plugins( $plugins ) {
-        $plugins['visual_portfolio'] = visual_portfolio()->plugin_url . 'assets/admin/js/mce-dropdown.js';
+        $plugins['visual_portfolio'] = visual_portfolio()->plugin_url . 'assets/admin/js/mce-dropdown.min.js';
         return $plugins;
     }
 

@@ -6,6 +6,10 @@
  * @package visual-portfolio
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 ?>
 
 <ul class="<?php echo esc_attr( $args['class'] ); ?> vp-pagination__style-default" data-vp-pagination-type="<?php echo esc_attr( $args['type'] ); ?>">
@@ -16,9 +20,9 @@
             <?php if ( $item['url'] ) : ?>
                 <a href="<?php echo esc_url( $item['url'] ); ?>">
                     <?php if ( $item['is_prev_arrow'] ) : ?>
-                        <span class="fa fa-angle-left"></span>
+                        <span class="<?php echo esc_attr( $args['arrows_icon_prev'] ); ?>"></span>
                     <?php elseif ( $item['is_next_arrow'] ) : ?>
-                        <span class="fa fa-angle-right"></span>
+                        <span class="<?php echo esc_attr( $args['arrows_icon_next'] ); ?>"></span>
                     <?php else : ?>
                         <?php echo esc_html( $item['label'] ); ?>
                     <?php endif; ?>
