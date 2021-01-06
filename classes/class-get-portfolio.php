@@ -18,15 +18,73 @@ if ( version_compare( PHP_VERSION, '5.5.9' ) >= 0 && ! class_exists( 'Cocur\Slug
 }
 
 /**
- * Session Start
+ * Session Start.
  */
 function vpf_session_start() {
-    if ( ! is_admin() && ! session_id() ) {
-        session_start();
+    // We don't need sessions in admin side.
+    if ( is_admin() ) {
+        return;
+    }
+
+    // Fixes problem with headers sent - https://wordpress.org/support/topic/headers-already-sent-43/ .
+    if ( headers_sent() ) {
+        return;
+    }
+
+    if ( ! function_exists( 'session_status' ) ) {
+        if ( session_id() ) {
+            // phpcs:ignore
+            @session_start();
+        }
+    } elseif ( session_status() !== PHP_SESSION_ACTIVE ) {
+        // phpcs:ignore
+        @session_start();
     }
 }
 // We need a lower priority to prevent errors when 3rd-party plugins output something.
 add_action( 'init', 'vpf_session_start', 5 );
+
+/**
+ * Session Close.
+ */
+function vpf_session_close() {
+    if ( session_id() ) {
+        // phpcs:ignore
+        @session_write_close();
+    }
+}
+add_action( 'shutdown', 'vpf_session_close', 999 );
+
+/**
+ * Write session to disk to prevent cURL time-out which may occur with
+ * WordPress (since 4.9.2, see https://core.trac.wordpress.org/ticket/43358),
+ * or plugins such as "Health Check".
+ *
+ * @param false|array|WP_Error $preempt - A preemptive return value of an HTTP request.
+ * @param array                $r - HTTP request arguments.
+ * @param string               $url - The request URL.
+ *
+ * @return mixed
+ */
+function vpf_pre_http_request( $preempt, $r, $url ) {
+    // VPF_DISABLE_SWC can be defined in wp-config.php (undocumented).
+    if ( ! defined( 'VPF_DISABLE_SWC' ) && isset( $_SESSION ) ) {
+        if ( function_exists( 'get_site_url' ) ) {
+            // phpcs:ignore
+            $parse = parse_url( get_site_url() );
+
+            // phpcs:ignore
+            $s_url = @$parse['scheme'] . "://{$parse['host']}";
+
+            if ( strpos( $url, $s_url ) === 0 ) {
+                vpf_session_close();
+            }
+        }
+    }
+
+    return $preempt;
+}
+add_filter( 'pre_http_request', 'vpf_pre_http_request', 10, 3 );
 
 /**
  * Class Visual_Portfolio_Get
@@ -61,7 +119,7 @@ class Visual_Portfolio_Get {
     private static $rand_seed_session = false;
 
     /**
-     * Array with already used IDs on the page. Used for option 'Avoid duplicate posts'
+     * Array with already used IDs on the page. Used for option 'Avoid Duplicates'
      *
      * @var array
      */
@@ -82,22 +140,83 @@ class Visual_Portfolio_Get {
     private static $used_layouts = array();
 
     /**
-     * Get all available options of post.
+     * Get all available layouts.
      *
-     * @param int|array $options_or_id options for portfolio list to print.
      * @return array
      */
-    public static function get_options( $options_or_id = array() ) {
+    public static function get_all_layouts() {
+        // phpcs:ignore
+        /*
+         * Example:
+            array(
+                'new_layout' => array(
+                    'title'    => esc_html__( 'New Layout', 'text_domain' ),
+                    'controls' => array(
+                        ... controls ...
+                    ),
+                ),
+            )
+         */
+        $layouts = apply_filters( 'vpf_extend_layouts', array() );
+
+        // Extend specific layout controls.
+        foreach ( $layouts as $name => $layout ) {
+            if ( isset( $layout['controls'] ) ) {
+                // phpcs:ignore
+                /*
+                 * Example:
+                    array(
+                        ... controls ...
+                    )
+                 */
+                $layouts[ $name ]['controls'] = apply_filters( 'vpf_extend_layout_' . $name . '_controls', $layout['controls'] );
+            }
+        }
+
+        return $layouts;
+    }
+
+    /**
+     * Get all available options of post.
+     *
+     * @param array $atts options for portfolio list to print.
+     * @return array
+     */
+    public static function get_options( $atts = array() ) {
+        $id       = isset( $atts['id'] ) ? $atts['id'] : false;
+        $block_id = isset( $atts['block_id'] ) ? $atts['block_id'] : false;
+
+        if ( ! $id && ! $block_id ) {
+            return false;
+        }
+
         $result = array();
 
-        // get meta from the post.
-        if ( ! is_array( $options_or_id ) ) {
-            foreach ( Visual_Portfolio_Controls::get_registered_array() as $item ) {
-                $result[ $item['name'] ] = Visual_Portfolio_Controls::get_registered_value( $item['name'], $options_or_id );
+        $registered = Visual_Portfolio_Controls::get_registered_array();
+
+        // Get default or saved layout options.
+        foreach ( $registered as $item ) {
+            if ( isset( $atts[ $item['name'] ] ) ) {
+                $result[ $item['name'] ] = $atts[ $item['name'] ];
+            } else {
+                $result[ $item['name'] ] = Visual_Portfolio_Controls::get_registered_value( $item['name'], $block_id ? false : $id );
             }
-        } else {
-            $result = $options_or_id;
+
+            // fix bool values.
+            if ( 'false' === $result[ $item['name'] ] ) {
+                $result[ $item['name'] ] = false;
+            }
+            if ( 'true' === $result[ $item['name'] ] ) {
+                $result[ $item['name'] ] = true;
+            }
         }
+
+        if ( ! isset( $result['id'] ) ) {
+            $result['id'] = $block_id ? $block_id : $id;
+        }
+
+        // filter.
+        $result = apply_filters( 'vpf_get_options', $result, $atts );
 
         return $result;
     }
@@ -107,11 +226,16 @@ class Visual_Portfolio_Get {
      */
     public static function is_preview() {
         // phpcs:disable
-        $frame = isset( $_GET['vp_preview_frame'] ) ? esc_attr( wp_unslash( $_GET['vp_preview_frame'] ) ) : false;
-        $id = isset( $_GET['vp_preview_frame_id'] ) ? esc_attr( wp_unslash( $_GET['vp_preview_frame_id'] ) ) : false;
+        $frame = isset( $_POST['vp_preview_frame'] ) ? esc_attr( wp_unslash( $_POST['vp_preview_frame'] ) ) : false;
+        $id    = isset( $_POST['vp_preview_frame_id'] ) ? esc_attr( wp_unslash( $_POST['vp_preview_frame_id'] ) ) : false;
+
+        // Elementor preview.
+        if ( ! $frame && ! $id && isset( $_REQUEST['vp_preview_type'] ) && 'elementor' === $_REQUEST['vp_preview_type'] ) {
+            $frame = isset( $_REQUEST['vp_preview_frame'] ) ? esc_attr( wp_unslash( $_REQUEST['vp_preview_frame'] ) ) : false;
+        }
         // phpcs:enable
 
-        return 'true' === $frame && $id;
+        return 'true' === $frame;
     }
 
     /**
@@ -123,12 +247,12 @@ class Visual_Portfolio_Get {
      */
     public static function allow_taxonomies_for_filter( $taxonomy ) {
         // check taxonomies from settings.
-        $custom_taxonomies        = Visual_Portfolio_Settings::get_option( 'filter_taxonomies', 'vp_general', '' );
+        $custom_taxonomies        = Visual_Portfolio_Settings::get_option( 'filter_taxonomies', 'vp_general' );
         $custom_taxonomies        = explode( ',', $custom_taxonomies );
         $custom_taxonomies_result = false;
         if ( $custom_taxonomies && ! empty( $custom_taxonomies ) ) {
             foreach ( $custom_taxonomies as $tax ) {
-                $custom_taxonomies_result = $custom_taxonomies_result || $custom_taxonomies === $tax;
+                $custom_taxonomies_result = $custom_taxonomies_result || $taxonomy === $tax;
             }
         }
 
@@ -143,50 +267,51 @@ class Visual_Portfolio_Get {
     }
 
     /**
-     * Print portfolio by post ID or options
+     * Prepare config, that will be used for output.
      *
      * @param array $atts options for portfolio list to print.
      *
-     * @return string
+     * @return array|bool
      */
-    public static function get( $atts = array() ) {
-        if ( ! is_array( $atts ) || ! isset( $atts['id'] ) ) {
+    public static function get_output_config( $atts = array() ) {
+        if ( ! is_array( $atts ) ) {
             return '';
         }
 
-        do_action( 'vpf_before_get_output' );
+        $options = self::get_options( $atts );
 
-        self::$used_layouts[] = $atts['id'];
+        if ( ! $options ) {
+            return false;
+        }
+
+        do_action( 'vpf_before_get_output', $options );
+
+        self::$used_layouts[] = $options['id'];
 
         // generate unique ID.
-        $uid = ++self::$id;
-        $uid = hash( 'crc32b', $uid . $atts['id'] );
-
-        $options = self::get_options( $atts['id'] );
-        $class   = 'vp-portfolio vp-uid-' . $uid;
+        $uid   = ++self::$id;
+        $uid   = hash( 'crc32b', $uid . $options['id'] );
+        $class = 'vp-portfolio vp-uid-' . $uid;
 
         // Add ID to class.
-        $class .= ' vp-id-' . $atts['id'];
-
-        // Insert styles and scripts.
-        Visual_Portfolio_Assets::enqueue( $options, $atts['id'] );
+        $class .= ' vp-id-' . $options['id'];
 
         // Add custom class.
         if ( isset( $atts['class'] ) ) {
             $class .= ' ' . $atts['class'];
         }
 
-        // Add custom css from VC.
+        // Add custom CSS from VC.
         if ( function_exists( 'vc_shortcode_custom_css_class' ) && isset( $atts['vc_css'] ) ) {
             $class .= ' ' . vc_shortcode_custom_css_class( $atts['vc_css'] );
         }
 
         // stretch class.
-        if ( $options['vp_stretch'] ) {
+        if ( $options['stretch'] ) {
             $class .= ' vp-portfolio__stretch';
         }
 
-        $no_image = Visual_Portfolio_Settings::get_option( 'no_image', 'vp_general', false );
+        $no_image = Visual_Portfolio_Settings::get_option( 'no_image', 'vp_general' );
 
         // prepare image sizes.
         $img_size_popup    = 'vp_xl_popup';
@@ -195,15 +320,15 @@ class Visual_Portfolio_Get {
         $img_size          = 'vp_xl';
         $columns_count     = false;
 
-        switch ( $options['vp_layout'] ) {
+        switch ( $options['layout'] ) {
             case 'masonry':
-                $columns_count = (int) $options['vp_masonry_columns'];
+                $columns_count = (int) $options['masonry_columns'];
                 break;
             case 'grid':
-                $columns_count = (int) $options['vp_grid_columns'];
+                $columns_count = (int) $options['grid_columns'];
                 break;
             case 'tiles':
-                $columns_count = explode( '|', $options['vp_tiles_type'], 1 );
+                $columns_count = explode( '|', $options['tiles_type'], 1 );
                 $columns_count = (int) $columns_count[0];
                 break;
         }
@@ -226,17 +351,13 @@ class Visual_Portfolio_Get {
                 break;
         }
 
+        $is_preview = self::is_preview();
         $start_page = self::get_current_page_number();
-
-        // stupid hack as wp_reset_postdata() function is not working for me...
-        $old_post = $GLOBALS['post'];
-
-        $is_images = 'images' === $options['vp_content_source'];
-
-        $is_social = 'social-stream' === $options['vp_content_source'];
+        $is_images  = 'images' === $options['content_source'];
+        $is_social  = 'social-stream' === $options['content_source'];
 
         if ( $is_images || $is_social ) {
-            $query_opts = self::get_query_params( $options, false, $atts['id'] );
+            $query_opts = self::get_query_params( $options, false, $options['id'] );
 
             if ( isset( $query_opts['max_num_pages'] ) ) {
                 $max_pages = (int) ( $query_opts['max_num_pages'] < $start_page ? $start_page : $query_opts['max_num_pages'] );
@@ -245,7 +366,10 @@ class Visual_Portfolio_Get {
             }
         } else {
             // Get query params.
-            $query_opts = self::get_query_params( $options, false, $atts['id'] );
+            $query_opts = self::get_query_params( $options, false, $options['id'] );
+
+            // stupid hack as wp_reset_postdata() function is not working for some reason...
+            $old_post = $GLOBALS['post'];
 
             // get Post List.
             $portfolio_query = new WP_Query( $query_opts );
@@ -259,140 +383,119 @@ class Visual_Portfolio_Get {
             )
         ) : false;
 
-        // No items found.
-        if ( ( ( $is_social || $is_images ) && empty( $query_opts['images'] ) ) || isset( $portfolio_query ) && ! $portfolio_query->have_posts() ) {
-            ob_start();
-            self::notice( esc_html__( 'No items found.', 'visual-portfolio' ) );
-            $return = ob_get_contents();
-            ob_end_clean();
-            return $return;
-        }
+        $options['start_page']    = $start_page;
+        $options['max_pages']     = $max_pages;
+        $options['next_page_url'] = $next_page_url;
 
-        ob_start();
-
-        // prepare data-attributes.
-        $is_preview = self::is_preview();
-        $data_atts  = array(
-            'data-vp-layout'             => $options['vp_layout'],
-            'data-vp-items-style'        => $options['vp_items_style'],
-            'data-vp-items-click-action' => $options['vp_items_click_action'],
-            'data-vp-items-gap'          => $options['vp_items_gap'],
-            'data-vp-pagination'         => $options['vp_pagination'],
+        /**
+         * Prepare data-attributes.
+         */
+        $data_attrs = array(
+            'data-vp-layout'             => $options['layout'],
+            'data-vp-items-style'        => $options['items_style'],
+            'data-vp-items-click-action' => $options['items_click_action'],
+            'data-vp-items-gap'          => $options['items_gap'],
+            'data-vp-items-gap-vertical' => $options['items_gap_vertical'],
+            'data-vp-pagination'         => $options['pagination'],
             'data-vp-next-page-url'      => $next_page_url,
         );
 
-        if ( 'tiles' === $options['vp_layout'] || $is_preview ) {
-            $data_atts['data-vp-tiles-type'] = $options['vp_tiles_type'];
+        if ( 'tiles' === $options['layout'] || $is_preview ) {
+            $data_attrs['data-vp-tiles-type'] = $options['tiles_type'];
         }
-        if ( 'masonry' === $options['vp_layout'] || $is_preview ) {
-            $data_atts['data-vp-masonry-columns'] = $options['vp_masonry_columns'];
+        if ( 'masonry' === $options['layout'] || $is_preview ) {
+            $data_attrs['data-vp-masonry-columns'] = $options['masonry_columns'];
+
+            if ( $options['masonry_images_aspect_ratio'] ) {
+                $data_attrs['data-vp-masonry-images-aspect-ratio'] = $options['masonry_images_aspect_ratio'];
+            }
         }
-        if ( 'grid' === $options['vp_layout'] || $is_preview ) {
-            $data_atts['data-vp-grid-columns'] = $options['vp_grid_columns'];
+        if ( 'grid' === $options['layout'] || $is_preview ) {
+            $data_attrs['data-vp-grid-columns'] = $options['grid_columns'];
+
+            if ( $options['grid_images_aspect_ratio'] ) {
+                $data_attrs['data-vp-grid-images-aspect-ratio'] = $options['grid_images_aspect_ratio'];
+            }
         }
-        if ( 'justified' === $options['vp_layout'] || $is_preview ) {
-            $data_atts['data-vp-justified-row-height']           = $options['vp_justified_row_height'];
-            $data_atts['data-vp-justified-row-height-tolerance'] = $options['vp_justified_row_height_tolerance'];
+        if ( 'justified' === $options['layout'] || $is_preview ) {
+            $data_attrs['data-vp-justified-row-height']           = $options['justified_row_height'];
+            $data_attrs['data-vp-justified-row-height-tolerance'] = $options['justified_row_height_tolerance'];
         }
 
-        if ( 'slider' === $options['vp_layout'] || $is_preview ) {
-            $data_atts['data-vp-slider-effect'] = $options['vp_slider_effect'];
+        if ( 'slider' === $options['layout'] || $is_preview ) {
+            $data_attrs['data-vp-slider-effect'] = $options['slider_effect'];
 
-            switch ( $options['vp_slider_items_height_type'] ) {
+            switch ( $options['slider_items_height_type'] ) {
                 case 'auto':
-                    $data_atts['data-vp-slider-items-height'] = 'auto';
+                    $data_attrs['data-vp-slider-items-height'] = 'auto';
                     break;
                 case 'static':
-                    $data_atts['data-vp-slider-items-height']     = ( $options['vp_slider_items_height_static'] ? $options['vp_slider_items_height_static'] : '200' ) . 'px';
-                    $data_atts['data-vp-slider-items-min-height'] = $options['vp_slider_items_min_height'];
+                    $data_attrs['data-vp-slider-items-height']     = ( $options['slider_items_height_static'] ? $options['slider_items_height_static'] : '200' ) . 'px';
+                    $data_attrs['data-vp-slider-items-min-height'] = $options['slider_items_min_height'];
                     break;
                 case 'dynamic':
-                    $data_atts['data-vp-slider-items-height']     = ( $options['vp_slider_items_height_dynamic'] ? $options['vp_slider_items_height_dynamic'] : '80' ) . '%';
-                    $data_atts['data-vp-slider-items-min-height'] = $options['vp_slider_items_min_height'];
+                    $data_attrs['data-vp-slider-items-height']     = ( $options['slider_items_height_dynamic'] ? $options['slider_items_height_dynamic'] : '80' ) . '%';
+                    $data_attrs['data-vp-slider-items-min-height'] = $options['slider_items_min_height'];
                     break;
                 // no default.
             }
 
-            switch ( $options['vp_slider_slides_per_view_type'] ) {
+            switch ( $options['slider_slides_per_view_type'] ) {
                 case 'auto':
-                    $data_atts['data-vp-slider-slides-per-view'] = 'auto';
+                    $data_attrs['data-vp-slider-slides-per-view'] = 'auto';
                     break;
                 case 'custom':
-                    $data_atts['data-vp-slider-slides-per-view'] = $options['vp_slider_slides_per_view_custom'] ? $options['vp_slider_slides_per_view_custom'] : '3';
+                    $data_attrs['data-vp-slider-slides-per-view'] = $options['slider_slides_per_view_custom'] ? $options['slider_slides_per_view_custom'] : '3';
                     break;
                 // no default.
             }
 
-            $data_atts['data-vp-slider-speed']                = $options['vp_slider_speed'];
-            $data_atts['data-vp-slider-autoplay']             = $options['vp_slider_autoplay'];
-            $data_atts['data-vp-slider-autoplay-hover-pause'] = $options['vp_slider_autoplay_hover_pause'] ? 'true' : 'false';
-            $data_atts['data-vp-slider-centered-slides']      = $options['vp_slider_centered_slides'] ? 'true' : 'false';
-            $data_atts['data-vp-slider-loop']                 = $options['vp_slider_loop'] ? 'true' : 'false';
-            $data_atts['data-vp-slider-free-mode']            = $options['vp_slider_free_mode'] ? 'true' : 'false';
-            $data_atts['data-vp-slider-free-mode-sticky']     = $options['vp_slider_free_mode_sticky'] ? 'true' : 'false';
-            $data_atts['data-vp-slider-arrows']               = $options['vp_slider_arrows'] ? 'true' : 'false';
-            $data_atts['data-vp-slider-arrows-icon-prev']     = $options['vp_slider_arrows_icon_prev'] ? $options['vp_slider_arrows_icon_prev'] : '';
-            $data_atts['data-vp-slider-arrows-icon-next']     = $options['vp_slider_arrows_icon_next'] ? $options['vp_slider_arrows_icon_next'] : '';
-            $data_atts['data-vp-slider-bullets']              = $options['vp_slider_bullets'] ? 'true' : 'false';
-            $data_atts['data-vp-slider-bullets-dynamic']      = $options['vp_slider_bullets_dynamic'] ? 'true' : 'false';
-            $data_atts['data-vp-slider-mousewheel']           = $options['vp_slider_mousewheel'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-speed']                = $options['slider_speed'];
+            $data_attrs['data-vp-slider-autoplay']             = $options['slider_autoplay'];
+            $data_attrs['data-vp-slider-autoplay-hover-pause'] = $options['slider_autoplay_hover_pause'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-centered-slides']      = $options['slider_centered_slides'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-loop']                 = $options['slider_loop'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-free-mode']            = $options['slider_free_mode'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-free-mode-sticky']     = $options['slider_free_mode_sticky'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-arrows']               = $options['slider_arrows'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-bullets']              = $options['slider_bullets'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-bullets-dynamic']      = $options['slider_bullets_dynamic'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-mousewheel']           = $options['slider_mousewheel'] ? 'true' : 'false';
 
-            $data_atts['data-vp-slider-thumbnails'] = $options['vp_slider_thumbnails'] ? 'true' : 'false';
+            $data_attrs['data-vp-slider-thumbnails'] = $options['slider_thumbnails'] ? 'true' : 'false';
 
-            if ( $options['vp_slider_thumbnails'] ) {
-                $data_atts['data-vp-slider-thumbnails-height'] = 'auto';
-                $data_atts['data-vp-slider-thumbnails-gap']    = $options['vp_slider_thumbnails_gap'] ? $options['vp_slider_thumbnails_gap'] : '0';
+            if ( $options['slider_thumbnails'] ) {
+                $data_attrs['data-vp-slider-thumbnails-height'] = 'auto';
+                $data_attrs['data-vp-slider-thumbnails-gap']    = $options['slider_thumbnails_gap'] ? $options['slider_thumbnails_gap'] : '0';
 
-                switch ( $options['vp_slider_thumbnails_height_type'] ) {
+                switch ( $options['slider_thumbnails_height_type'] ) {
                     case 'auto':
-                        $data_atts['data-vp-slider-thumbnails-height'] = 'auto';
+                        $data_attrs['data-vp-slider-thumbnails-height'] = 'auto';
                         break;
                     case 'static':
-                        $data_atts['data-vp-slider-thumbnails-height'] = ( $options['vp_slider_thumbnails_height_static'] ? $options['vp_slider_thumbnails_height_static'] : '100' ) . 'px';
+                        $data_attrs['data-vp-slider-thumbnails-height'] = ( $options['slider_thumbnails_height_static'] ? $options['slider_thumbnails_height_static'] : '100' ) . 'px';
                         break;
                     case 'dynamic':
-                        $data_atts['data-vp-slider-thumbnails-height'] = ( $options['vp_slider_thumbnails_height_dynamic'] ? $options['vp_slider_thumbnails_height_dynamic'] : '30' ) . '%';
+                        $data_attrs['data-vp-slider-thumbnails-height'] = ( $options['slider_thumbnails_height_dynamic'] ? $options['slider_thumbnails_height_dynamic'] : '30' ) . '%';
                         break;
                     // no default.
                 }
 
-                switch ( $options['vp_slider_thumbnails_per_view_type'] ) {
+                switch ( $options['slider_thumbnails_per_view_type'] ) {
                     case 'auto':
-                        $data_atts['data-vp-slider-thumbnails-per-view'] = 'auto';
+                        $data_attrs['data-vp-slider-thumbnails-per-view'] = 'auto';
                         break;
                     case 'custom':
-                        $data_atts['data-vp-slider-thumbnails-per-view'] = $options['vp_slider_thumbnails_per_view_custom'] ? $options['vp_slider_thumbnails_per_view_custom'] : '6';
+                        $data_attrs['data-vp-slider-thumbnails-per-view'] = $options['slider_thumbnails_per_view_custom'] ? $options['slider_thumbnails_per_view_custom'] : '6';
                         break;
                     // no default.
                 }
             }
         }
 
-        $data_atts = Visual_Portfolio_Extend::portfolio_attrs( $data_atts, $options );
-
-        $class = Visual_Portfolio_Extend::portfolio_class( $class, $options );
-
-        ?>
-
-        <div class="<?php echo esc_attr( $class ); ?>"
-            <?php
-            foreach ( $data_atts as $name => $data ) {
-                if ( 'data-vp-next-page-url' === $name ) {
-                    echo esc_html( $name ) . '="' . esc_url( $data ) . '" ';
-                } else {
-                    echo esc_html( $name ) . '="' . esc_attr( $data ) . '" ';
-                }
-            }
-            ?>
-        >
-            <div class="vp-portfolio__preloader-wrap">
-                <div class="vp-portfolio__preloader"><span></span><span></span><span></span><span></span><i></i></div>
-            </div>
-
-        <?php
         // get options for the current style.
         $style_options      = array();
-        $style_options_slug = 'vp_items_style_' . $options['vp_items_style'] . '__';
+        $style_options_slug = 'items_style_' . $options['items_style'] . '__';
         foreach ( $options as $k => $opt ) {
             // add option to array.
             if ( substr( $k, 0, strlen( $style_options_slug ) ) === $style_options_slug ) {
@@ -402,306 +505,529 @@ class Visual_Portfolio_Get {
             }
 
             // remove style options from the options list.
-            if ( substr( $k, 0, strlen( 'vp_items_style_' ) ) === 'vp_items_style_' ) {
+            if ( substr( $k, 0, strlen( 'items_style_' ) ) === 'items_style_' ) {
                 unset( $options[ $k ] );
             }
         }
 
-        // Filter and Sort controls.
-        ob_start();
-        self::filter( $options );
-        $filter_content = ob_get_contents();
-        ob_end_clean();
+        // phpcs:ignore
+        /*
+         * Example:
+            array(
+                'data-vp-my-attribute' => 'data',
+            )
+         */
+        $data_attrs = apply_filters( 'vpf_extend_portfolio_data_attributes', $data_attrs, $options, $style_options );
+        $class      = apply_filters( 'vpf_extend_portfolio_class', $class, $options, $style_options );
 
-        ob_start();
-        self::sort( $options );
-        $sort_content = ob_get_contents();
-        ob_end_clean();
+        $items_class = 'vp-portfolio__items vp-portfolio__items-style-' . $options['items_style'];
 
-        if ( $filter_content && $sort_content ) {
-            ?>
-            <div class="vp-portfolio__filter-sort-wrap">
-            <?php
+        if ( isset( $style_options['show_overlay'] ) && $style_options['show_overlay'] ) {
+            $items_class .= ' vp-portfolio__items-show-overlay-' . $style_options['show_overlay'];
         }
 
-        // phpcs:ignore
-        echo $filter_content;
-        // phpcs:ignore
-        echo $sort_content;
-
-        if ( $filter_content && $sort_content ) {
-            ?>
-            </div>
-            <?php
+        if ( isset( $style_options['show_img_overlay'] ) && $style_options['show_img_overlay'] ) {
+            $items_class .= ' vp-portfolio__items-show-img-overlay-' . $style_options['show_img_overlay'];
         }
 
-        // Prepare thumbnails.
-        $slider_thumbnails        = array();
-        $slider_thumbnails_enable = 'slider' === $options['vp_layout'] && $options['vp_slider_thumbnails'];
-        ?>
+        $items_class = apply_filters( 'vpf_extend_portfolio_items_class', $items_class, $options, $style_options );
 
-        <div class="vp-portfolio__items-wrap">
-            <div class="vp-portfolio__items vp-portfolio__items-style-<?php echo esc_attr( $options['vp_items_style'] ); ?>">
-                <?php
-                $each_item_args = array(
-                    'post_id'            => '',
-                    'url'                => '',
-                    'title'              => '',
-                    'excerpt'            => '',
-                    'comments_number'    => '',
-                    'format'             => '',
-                    'published'          => '',
-                    'published_time'     => '',
-                    'filter'             => '',
-                    'video'              => '',
-                    'image_id'           => '',
-                    'image_allowed_html' => array(
-                        'img' => array(
-                            'src'             => array(),
-                            'srcset'          => array(),
-                            'sizes'           => array(),
-                            'alt'             => array(),
-                            'class'           => array(),
-                            'width'           => array(),
-                            'height'          => array(),
+        /**
+         * Prepare each item args.
+         */
+        $each_item_args = array(
+            'uid'                => '',
+            'post_id'            => '',
+            'url'                => '',
+            'title'              => '',
+            'excerpt'            => '',
+            'comments_count'     => '',
+            'comments_url'       => '',
+            'author'             => '',
+            'author_url'         => '',
+            'author_avatar'      => '',
+            'views_count'        => '',
+            'reading_time'       => '',
+            'format'             => '',
+            'published'          => '',
+            'published_time'     => '',
+            'categories'         => array(),
+            'filter'             => '',
+            'video'              => '',
+            'image_id'           => '',
+            // wp_kses allowed attributes for image
+            // extended in class-images for lazyloading support.
+            //
+            // DEPRECATED, but we should keep it, as a lot of custom user templates may still use it.
+            'image_allowed_html' => array(
+                'img' => array(
+                    'src'    => array(),
+                    'srcset' => array(),
+                    'sizes'  => array(),
+                    'alt'    => array(),
+                    'class'  => array(),
+                    'width'  => array(),
+                    'height' => array(),
+                ),
+            ),
+            'img_size_popup'     => $img_size_popup,
+            'img_size_md_popup'  => $img_size_md_popup,
+            'img_size_sm_popup'  => $img_size_sm_popup,
+            'img_size'           => $img_size,
+            'no_image'           => $no_image,
+            'opts'               => $style_options,
+            'vp_opts'            => $options,
+        );
+        $items = array();
 
-                            // Lazyload support.
-                            'data-vpf-src'    => array(),
-                            'data-vpf-sizes'  => array(),
-                            'data-vpf-srcset' => array(),
-                            'data-no-lazy'    => array(),
-                        ),
-                    ),
-                    'img_size_popup'     => $img_size_popup,
-                    'img_size_md_popup'  => $img_size_md_popup,
-                    'img_size_sm_popup'  => $img_size_sm_popup,
-                    'img_size'           => $img_size,
-                    'no_image'           => $no_image,
-                    'categories'         => array(),
-                    'opts'               => $style_options,
-                    'vp_opts'            => $options,
-                );
+        if ( ( $is_images || $is_social ) &&
+            isset( $query_opts['images'] ) &&
+            is_array( $query_opts['images'] ) &&
+            ! empty( $query_opts['images'] ) ) {
 
-                if ( ( $is_images || $is_social ) &&
-                    isset( $query_opts['images'] ) &&
-                    is_array( $query_opts['images'] ) &&
-                    ! empty( $query_opts['images'] ) ) {
+            foreach ( $query_opts['images'] as $img ) {
+                // Get category taxonomies for data filter.
+                $filter_values = array();
+                $categories    = array();
 
-                    foreach ( $query_opts['images'] as $img ) {
-                        // Get category taxonomies for data filter.
-                        $filter_values = array();
-                        $categories    = array();
+                if ( isset( $img['categories'] ) && is_array( $img['categories'] ) ) {
+                    foreach ( $img['categories'] as $cat ) {
+                        $slug = self::create_slug( $cat );
+                        if ( ! in_array( $slug, $filter_values, true ) ) {
+                            // add in filter.
+                            $filter_values[] = $slug;
 
-                        if ( isset( $img['categories'] ) && is_array( $img['categories'] ) ) {
-                            foreach ( $img['categories'] as $cat ) {
-                                $slug = self::create_slug( $cat );
-                                if ( ! in_array( $slug, $filter_values, true ) ) {
-                                    // add in filter.
-                                    $filter_values[] = $slug;
-
-                                    // add in categories array.
-                                    $url = self::get_pagenum_link(
-                                        array(
-                                            'vp_filter' => rawurlencode( $slug ),
-                                            'vp_page'   => 1,
-                                        )
-                                    );
-
-                                    $categories[] = array(
-                                        'slug'        => $slug,
-                                        'label'       => $cat,
-                                        'description' => '',
-                                        'count'       => '',
-                                        'taxonomy'    => '',
-                                        'id'          => 0,
-                                        'parent'      => 0,
-                                        'url'         => $url,
-                                    );
-                                }
-                            }
-                        }
-
-                        $args = apply_filters(
-                            'vpf_image_item_args',
-                            array_merge(
-                                $each_item_args,
+                            // add in categories array.
+                            $url = self::get_pagenum_link(
                                 array(
-                                    'url'             => isset( $img['url'] ) && $img['url'] ? $img['url'] : wp_get_attachment_image_url( $img['id'], $img_size_popup ),
-                                    'title'           => isset( $img['title'] ) && $img['title'] ? $img['title'] : '',
-                                    'format'          => isset( $img['format'] ) && $img['format'] ? $img['format'] : 'standard',
-                                    'published_time'  => isset( $img['published_time'] ) && $img['published_time'] ? $img['published_time'] : '',
-                                    'filter'          => implode( ',', $filter_values ),
-                                    'image_id'        => intval( $img['id'] ),
-                                    'allow_popup'     => ! isset( $img['url'] ) || ! $img['url'],
-                                    'categories'      => $categories,
+                                    'vp_filter' => rawurlencode( $slug ),
+                                    'vp_page'   => 1,
                                 )
-                            ),
-                            $img
-                        );
+                            );
 
-                        $slider_thumbnails[] = $args['image_id'];
-
-                        // Excerpt.
-                        if ( isset( $args['opts']['show_excerpt'] ) && $args['opts']['show_excerpt'] && isset( $img['description'] ) && $img['description'] ) {
-                            $args['excerpt'] = wp_trim_words( $img['description'], $args['opts']['excerpt_words_count'], '...' );
+                            $categories[] = array(
+                                'slug'        => $slug,
+                                'label'       => $cat,
+                                'description' => '',
+                                'count'       => '',
+                                'taxonomy'    => '',
+                                'id'          => 0,
+                                'parent'      => 0,
+                                'url'         => $url,
+                            );
                         }
-
-                        if ( 'video' === $args['format'] && isset( $img['video_url'] ) && $img['video_url'] ) {
-                            $args['video'] = $img['video_url'];
-                        }
-
-                        self::each_item( $args );
                     }
-                } elseif ( isset( $portfolio_query ) ) {
-                    while ( $portfolio_query->have_posts() ) {
-                        $portfolio_query->the_post();
-
-                        $the_post = get_post();
-
-                        self::$used_posts[] = get_the_ID();
-
-                        // Get category taxonomies for data filter.
-                        $filter_values  = array();
-                        $categories     = array();
-                        $all_taxonomies = get_object_taxonomies( $the_post );
-                        foreach ( $all_taxonomies as $cat ) {
-                            // allow only specific taxonomies for filter.
-                            if ( ! self::allow_taxonomies_for_filter( $cat ) ) {
-                                continue;
-                            }
-
-                            $category = get_the_terms( $the_post, $cat );
-
-                            if ( $category && ! in_array( $category, $filter_values, true ) ) {
-                                foreach ( $category as $key => $cat_item ) {
-                                    // add in filter.
-                                    $filter_values[] = $cat_item->slug;
-
-                                    // add in categories array.
-                                    $unique_name  = $cat_item->taxonomy . ':' . $cat_item->slug;
-                                    $url          = self::get_pagenum_link(
-                                        array(
-                                            'vp_filter' => rawurlencode( $unique_name ),
-                                            'vp_page'   => 1,
-                                        )
-                                    );
-                                    $categories[] = array(
-                                        'slug'        => $cat_item->slug,
-                                        'label'       => $cat_item->name,
-                                        'description' => $cat_item->description,
-                                        'count'       => $cat_item->count,
-                                        'taxonomy'    => $cat_item->taxonomy,
-                                        'id'          => $cat_item->term_id,
-                                        'parent'      => $cat_item->parent,
-                                        'url'         => $url,
-                                    );
-                                }
-                            }
-                        }
-
-                        $args = apply_filters(
-                            'vpf_post_item_args',
-                            array_merge(
-                                $each_item_args,
-                                array(
-                                    'post_id'        => get_the_ID(),
-                                    'url'            => get_permalink(),
-                                    'title'          => get_the_title(),
-                                    'format'         => get_post_format() ? get_post_format() : 'standard',
-                                    'published_time' => get_the_date( 'Y-m-d H:i:s', $the_post ),
-                                    'filter'         => implode( ',', $filter_values ),
-                                    'image_id'       => 'attachment' === get_post_type() ? get_the_ID() : get_post_thumbnail_id( get_the_ID() ),
-                                    'categories'     => $categories,
-                                )
-                            ),
-                            get_the_ID()
-                        );
-
-                        $args['allow_popup'] = isset( $args['image_id'] ) && $args['image_id'];
-
-                        $args['comments_number'] = get_comments_number();
-
-                        $slider_thumbnails[] = $args['image_id'];
-
-                        // Excerpt.
-                        if ( isset( $args['opts']['show_excerpt'] ) && $args['opts']['show_excerpt'] ) {
-                            $args['excerpt'] = wp_trim_words( do_shortcode( has_excerpt() ? get_the_excerpt() : get_the_content() ), $args['opts']['excerpt_words_count'], '...' );
-                        }
-
-                        if ( 'video' === $args['format'] ) {
-                            $video_url = get_post_meta( get_the_ID(), 'video_url', true );
-                            if ( $video_url ) {
-                                $args['video']       = $video_url;
-                                $args['allow_popup'] = true;
-                            }
-                        }
-
-                        self::each_item( $args );
-                    }
-
-                    $portfolio_query->reset_postdata();
                 }
 
-                ?>
-            </div>
-        </div>
+                $args = array_merge(
+                    $each_item_args,
+                    array(
+                        'uid'            => isset( $img['uid'] ) && $img['uid'] ? $img['uid'] : '',
+                        'url'            => isset( $img['url'] ) && $img['url'] ? $img['url'] : Visual_Portfolio_Images::wp_get_attachment_image_url( $img['id'], $img_size_popup ),
+                        'title'          => isset( $img['title'] ) && $img['title'] ? $img['title'] : '',
+                        'format'         => isset( $img['format'] ) && $img['format'] ? $img['format'] : 'standard',
+                        'published_time' => isset( $img['published_time'] ) && $img['published_time'] ? $img['published_time'] : '',
+                        'filter'         => implode( ',', $filter_values ),
+                        'image_id'       => intval( $img['id'] ),
+                        'focal_point'    => isset( $img['focalPoint'] ) && $img['focalPoint'] ? $img['focalPoint'] : '',
+                        'allow_popup'    => ! isset( $img['url'] ) || ! $img['url'],
+                        'categories'     => $categories,
+                        'author'         => isset( $img['author'] ) && $img['author'] ? $img['author'] : '',
+                        'author_url'     => isset( $img['author'] ) && isset( $img['author_url'] ) && $img['author'] && $img['author_url'] ? $img['author_url'] : '',
+                    )
+                );
 
-        <?php
+                // Excerpt.
+                if ( isset( $args['opts']['show_excerpt'] ) && $args['opts']['show_excerpt'] && isset( $img['description'] ) && $img['description'] ) {
+                    $args['excerpt'] = wp_trim_words( $img['description'], $args['opts']['excerpt_words_count'], '...' );
+                }
 
-        if ( $slider_thumbnails_enable ) {
-            ?>
-            <div class="vp-portfolio__thumbnails-wrap">
-                <div class="vp-portfolio__thumbnails">
-                    <?php
-                    foreach ( $slider_thumbnails as $image_id ) {
-                        ?>
-                        <div class="vp-portfolio__thumbnail-wrap">
-                            <div class="vp-portfolio__thumbnail">
-                                <div class="vp-portfolio__thumbnail-img-wrap">
-                                    <div class="vp-portfolio__thumbnail-img">
-                                        <?php
-                                        // phpcs:ignore
-                                        echo Visual_Portfolio_Images::get_attachment_image( $image_id, $args['img_size'] );
-                                        ?>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <?php
+                if ( 'video' === $args['format'] && isset( $img['video_url'] ) && $img['video_url'] ) {
+                    $args['video'] = $img['video_url'];
+                }
+
+                $args = apply_filters( 'vpf_image_item_args', $args, $img );
+
+                $items[] = $args;
+            }
+        } elseif ( isset( $portfolio_query ) ) {
+            while ( $portfolio_query->have_posts() ) {
+                $portfolio_query->the_post();
+
+                $the_post = get_post();
+
+                self::$used_posts[] = get_the_ID();
+
+                // Get category taxonomies for data filter.
+                $filter_values  = array();
+                $categories     = array();
+                $all_taxonomies = get_object_taxonomies( $the_post );
+
+                foreach ( $all_taxonomies as $cat ) {
+                    // allow only specific taxonomies for filter.
+                    if ( ! self::allow_taxonomies_for_filter( $cat ) ) {
+                        continue;
                     }
-                    ?>
-                </div>
-            </div>
-            <?php
+
+                    $category = get_the_terms( $the_post, $cat );
+
+                    if ( $category && ! in_array( $category, $filter_values, true ) ) {
+                        foreach ( $category as $key => $cat_item ) {
+                            // add in filter.
+                            $filter_values[] = $cat_item->slug;
+
+                            // add in categories array.
+                            $unique_name  = rawurlencode( $cat_item->taxonomy . ':' ) . $cat_item->slug;
+                            $url          = self::get_pagenum_link(
+                                array(
+                                    'vp_filter' => $unique_name,
+                                    'vp_page'   => 1,
+                                )
+                            );
+                            $categories[] = array(
+                                'slug'        => $cat_item->slug,
+                                'label'       => $cat_item->name,
+                                'description' => $cat_item->description,
+                                'count'       => $cat_item->count,
+                                'taxonomy'    => $cat_item->taxonomy,
+                                'id'          => $cat_item->term_id,
+                                'parent'      => $cat_item->parent,
+                                'url'         => $url,
+                            );
+                        }
+                    }
+                }
+
+                $args = array_merge(
+                    $each_item_args,
+                    array(
+                        'uid'            => hash( 'crc32b', 'post-' . get_the_ID() ),
+                        'post_id'        => get_the_ID(),
+                        'url'            => get_permalink(),
+                        'title'          => get_the_title(),
+                        'format'         => get_post_format() ? get_post_format() : 'standard',
+                        'published_time' => get_the_date( 'Y-m-d H:i:s', $the_post ),
+                        'filter'         => implode( ',', $filter_values ),
+                        'image_id'       => 'attachment' === get_post_type() ? get_the_ID() : get_post_thumbnail_id( get_the_ID() ),
+                        'focal_point'    => Visual_Portfolio_Custom_Post_Meta::get_featured_image_focal_point( get_the_ID() ),
+                        'categories'     => $categories,
+                        'comments_count' => get_comments_number( get_the_ID() ),
+                        'comments_url'   => get_comments_link( get_the_ID() ),
+                        'views_count'    => Visual_Portfolio_Custom_Post_Meta::get_views_count( get_the_ID() ),
+                        'reading_time'   => Visual_Portfolio_Custom_Post_Meta::get_reading_time( get_the_ID() ),
+                    )
+                );
+
+                // Author.
+                $author_id = get_the_author_meta( 'ID' );
+                if ( $author_id ) {
+                    $args['author']        = get_the_author();
+                    $args['author_url']    = get_author_posts_url( $author_id );
+                    $args['author_avatar'] = get_avatar_url( $author_id, array( 'size' => 50 ) );
+                }
+
+                // Excerpt.
+                if ( isset( $args['opts']['show_excerpt'] ) && $args['opts']['show_excerpt'] ) {
+                    $args['excerpt'] = wp_trim_words( do_shortcode( has_excerpt() ? get_the_excerpt() : get_the_content() ), $args['opts']['excerpt_words_count'], '...' );
+                }
+
+                $args['allow_popup'] = isset( $args['image_id'] ) && $args['image_id'];
+
+                if ( 'video' === $args['format'] ) {
+                    $video_url = Visual_Portfolio_Custom_Post_Meta::get_video_format_url( get_the_ID() );
+                    if ( $video_url ) {
+                        $args['video']       = $video_url;
+                        $args['allow_popup'] = true;
+                    }
+                }
+
+                $args = apply_filters( 'vpf_post_item_args', $args, $args['post_id'] );
+
+                $items[] = $args;
+            }
+
+            $portfolio_query->reset_postdata();
+
+            // Sometimes, when we use WPBakery Page Builder, without this reset output is wrong.
+            wp_reset_postdata();
+
+            // stupid hack as wp_reset_postdata() function is not working in some situations...
+            // phpcs:ignore
+            $GLOBALS['post'] = $old_post;
         }
 
-        ?>
+        $notices = array();
 
-        <?php
-        self::pagination(
-            $options,
+        // No items found notice.
+        if ( empty( $items ) ) {
+            $class .= ' vp-portfolio-not-found';
+
+            // Don't display any output if no items found (works on frontend only).
+            if ( $options['no_items_notice'] && ( $is_preview || 'notice' === $options['no_items_action'] ) ) {
+                $notices[] = $options['no_items_notice'];
+            }
+        }
+
+        $result = array(
+            'options'           => $options,
+            'style_options'     => $style_options,
+            'class'             => $class,
+            'data_attrs'        => $data_attrs,
+            'items_class'       => $items_class,
+            'items'             => $items,
+            'notices'           => $notices,
+            'img_size_popup'    => $img_size_popup,
+            'img_size_md_popup' => $img_size_md_popup,
+            'img_size_sm_popup' => $img_size_sm_popup,
+            'img_size'          => $img_size,
+        );
+
+        return $result;
+    }
+
+    /**
+     * Print portfolio by post ID or options
+     *
+     * @param array $atts options for portfolio list to print.
+     *
+     * @return string
+     */
+    public static function get( $atts = array() ) {
+        $config = self::get_output_config( $atts );
+
+        if ( ! $config ) {
+            return '';
+        }
+
+        $options       = $config['options'];
+        $style_options = $config['style_options'];
+        $data_attrs    = $config['data_attrs'];
+        $class         = $config['class'];
+        $items         = $config['items'];
+        $items_class   = $config['items_class'];
+        $notices       = $config['notices'];
+
+        // Insert styles and scripts.
+        Visual_Portfolio_Assets::enqueue( $options );
+
+        // No items found.
+        if ( empty( $items ) ) {
+            if ( empty( $notices ) ) {
+                return '';
+            }
+
+            ob_start();
+
+            ?>
+            <div class="<?php echo esc_attr( $class ); ?>">
+                <?php
+                foreach ( $notices as $notice ) {
+                    self::notice( $notice );
+                }
+                ?>
+            </div>
+            <?php
+
+            return ob_get_clean();
+        }
+
+        ob_start();
+
+        /**
+         * Wrapper start.
+         */
+        do_action( 'vpf_before_wrapper_start', $options, $style_options );
+
+        visual_portfolio()->include_template(
+            'items-list/wrapper-start',
             array(
-                'start_page'    => $start_page,
-                'max_pages'     => $max_pages,
-                'next_page_url' => $next_page_url,
+                'options'       => $options,
+                'style_options' => $style_options,
+                'data_attrs'    => $data_attrs,
+                'class'         => $class,
             )
         );
+
+        do_action( 'vpf_after_wrapper_start', $options, $style_options );
+
+        /**
+         * Top layout elements.
+         */
+        self::print_layout_elements( 'top', $options );
+
+        /**
+         * Items wrap.
+         */
         ?>
+        <div class="vp-portfolio__items-wrap">
+            <?php
 
+            /**
+             * Items wrapper start.
+             */
+            do_action( 'vpf_before_items_wrapper_start', $options, $style_options );
+
+            visual_portfolio()->include_template(
+                'items-list/items-wrapper-start',
+                array(
+                    'options'       => $options,
+                    'style_options' => $style_options,
+                    'class'         => $items_class,
+                )
+            );
+
+            do_action( 'vpf_after_items_wrapper_start', $options, $style_options );
+
+            /**
+             * Each item.
+             */
+            if ( is_array( $items ) && ! empty( $items ) ) {
+                foreach ( $items as $item_args ) {
+                    self::each_item( $item_args );
+                }
+            }
+
+            /**
+             * Items wrapper end.
+             */
+            do_action( 'vpf_before_items_wrapper_end', $options, $style_options );
+
+            visual_portfolio()->include_template(
+                'items-list/items-wrapper-end',
+                array(
+                    'options'       => $options,
+                    'style_options' => $style_options,
+                )
+            );
+
+            do_action( 'vpf_after_items_wrapper_end', $options, $style_options );
+
+            // Slider arrows and bullets.
+            if ( 'slider' === $options['layout'] ) {
+                if ( $options['slider_arrows'] ) {
+                    visual_portfolio()->include_template(
+                        'items-list/layouts/slider/arrows',
+                        array(
+                            'options'       => $options,
+                            'style_options' => $style_options,
+                        )
+                    );
+                }
+                if ( $options['slider_bullets'] ) {
+                    visual_portfolio()->include_template(
+                        'items-list/layouts/slider/bullets',
+                        array(
+                            'options'       => $options,
+                            'style_options' => $style_options,
+                        )
+                    );
+                }
+            }
+
+            ?>
         </div>
-
         <?php
 
-        // stupid hack as wp_reset_postdata() function is not working for some reason...
-        // phpcs:ignore
-        $GLOBALS['post'] = $old_post;
+        /**
+         * Carousel thumbnails.
+         */
+        if ( 'slider' === $options['layout'] && $options['slider_thumbnails'] ) {
+            $slider_thumbnails = array();
 
-        do_action( 'vpf_after_get_output' );
+            if ( is_array( $items ) && ! empty( $items ) ) {
+                foreach ( $items as $item_args ) {
+                    $slider_thumbnails[] = $item_args['image_id'];
+                }
+            }
+
+            visual_portfolio()->include_template(
+                'items-list/layouts/slider/thumbnails',
+                array(
+                    'options'       => $options,
+                    'style_options' => $style_options,
+                    'thumbnails'    => $slider_thumbnails,
+                    'img_size'      => $config['img_size'],
+                )
+            );
+        }
+
+        /**
+         * Bottom layout elements.
+         */
+        self::print_layout_elements( 'bottom', $options );
+
+        /**
+         * Wrapper end.
+         */
+        do_action( 'vpf_before_wrapper_end', $options, $style_options );
+
+        visual_portfolio()->include_template(
+            'items-list/wrapper-end',
+            array(
+                'options'       => $options,
+                'style_options' => $style_options,
+            )
+        );
+
+        do_action( 'vpf_after_wrapper_end', $options, $style_options );
+
+        do_action( 'vpf_after_get_output', $options, $style_options );
 
         $return = ob_get_contents();
         ob_end_clean();
 
         return $return;
+    }
+
+    /**
+     * Print layout elements like Filter, Sort, Search and Pagination.
+     *
+     * @param string $position elements position.
+     * @param array  $options options for portfolio list to print.
+     */
+    public static function print_layout_elements( $position, $options ) {
+        $layout_elements = $options['layout_elements'];
+
+        if ( ! isset( $layout_elements[ $position ] ) || ! isset( $layout_elements[ $position ]['elements'] ) ) {
+            return;
+        }
+
+        $registered   = Visual_Portfolio_Controls::get_registered_array();
+        $control_data = $registered['layout_elements'];
+        $class_name   = 'vp-portfolio__layout-elements';
+
+        if ( $position ) {
+            $class_name .= ' vp-portfolio__layout-elements-' . $position;
+        }
+
+        if ( isset( $layout_elements[ $position ]['align'] ) ) {
+            $class_name .= ' vp-portfolio__layout-elements-align-' . $layout_elements[ $position ]['align'];
+        }
+
+        ob_start();
+        foreach ( $layout_elements[ $position ]['elements'] as $element ) {
+            if ( isset( $control_data['options'][ $element ]['render_callback'] ) && is_callable( $control_data['options'][ $element ]['render_callback'] ) ) {
+                call_user_func( $control_data['options'][ $element ]['render_callback'], $options, $element, $position );
+            }
+            do_action( 'vpf_layout_elements', $options, $element, $position );
+        }
+        $elements_content = ob_get_contents();
+        ob_end_clean();
+
+        if ( ! $elements_content ) {
+            return;
+        }
+
+        ?>
+        <div class="<?php echo esc_attr( $class_name ); ?>">
+        <?php
+
+        // phpcs:ignore
+        echo $elements_content;
+
+        ?>
+        </div>
+        <?php
     }
 
     /**
@@ -712,22 +1038,22 @@ class Visual_Portfolio_Get {
      * @return string
      */
     public static function get_filter( $atts = array() ) {
-        $options = self::get_options( $atts['id'] );
+        $options = self::get_options( $atts );
 
         $options = array_merge(
             $options,
             array(
-                'vp_filter'            => $atts['type'],
-                'vp_filter_align'      => $atts['align'],
-                'vp_filter_show_count' => 'true' === $atts['show_count'],
+                'filter'            => $atts['type'],
+                'filter_align'      => $atts['align'],
+                'filter_show_count' => 'true' === $atts['show_count'],
             )
         );
 
         // generate unique ID.
         $uid = ++self::$filter_id;
-        $uid = hash( 'crc32b', $uid . $atts['id'] );
+        $uid = hash( 'crc32b', $uid . $options['id'] );
 
-        $class = 'vp-single-filter vp-filter-uid-' . $uid . ' vp-id-' . $atts['id'];
+        $class = 'vp-single-filter vp-filter-uid-' . $uid . ' vp-id-' . $options['id'];
 
         // Add custom class.
         if ( isset( $atts['class'] ) ) {
@@ -754,21 +1080,21 @@ class Visual_Portfolio_Get {
      * @return string
      */
     public static function get_sort( $atts = array() ) {
-        $options = self::get_options( $atts['id'] );
+        $options = self::get_options( $atts );
 
         $options = array_merge(
             $options,
             array(
-                'vp_sort'       => $atts['type'],
-                'vp_sort_align' => $atts['align'],
+                'sort'       => $atts['type'],
+                'sort_align' => $atts['align'],
             )
         );
 
         // generate unique ID.
         $uid = ++self::$sort_id;
-        $uid = hash( 'crc32b', $uid . $atts['id'] );
+        $uid = hash( 'crc32b', $uid . $options['id'] );
 
-        $class = 'vp-single-sort vp-sort-uid-' . $uid . ' vp-id-' . $atts['id'];
+        $class = 'vp-single-sort vp-sort-uid-' . $uid . ' vp-id-' . $options['id'];
 
         // Add custom class.
         if ( isset( $atts['class'] ) ) {
@@ -840,18 +1166,27 @@ class Visual_Portfolio_Get {
      * @return array
      */
     private static function get_query_params( $options, $for_filter = false, $layout_id = false ) {
+        $options    = apply_filters( 'vpf_extend_options_before_query_args', $options, $layout_id );
         $query_opts = array();
-
-        $is_images = 'images' === $options['vp_content_source'];
+        $is_images  = 'images' === $options['content_source'];
 
         $paged = 0;
-        if ( $options['vp_pagination'] || $is_images ) {
+        if ( $options['pagination'] || $is_images ) {
             $paged = self::get_current_page_number();
         }
-        $count = intval( $options['vp_items_count'] );
+        $count = intval( $options['items_count'] );
 
         if ( $is_images ) {
             $query_opts['images'] = array();
+
+            if ( ! isset( $options['images'] ) || ! is_array( $options['images'] ) ) {
+                $options['images'] = array();
+            }
+
+            // add unique IDs.
+            foreach ( $options['images'] as $k => $img ) {
+                $options['images'][ $k ]['uid'] = hash( 'crc32b', 'image-' . $k . $img['id'] );
+            }
 
             if ( $count < 0 ) {
                 $count = 99999;
@@ -865,7 +1200,7 @@ class Visual_Portfolio_Get {
                 // phpcs:ignore
                 $category = sanitize_text_field( wp_unslash( $_GET['vp_filter'] ) );
 
-                foreach ( (array) $options['vp_images'] as $img ) {
+                foreach ( $options['images'] as $img ) {
                     if ( isset( $img['categories'] ) && is_array( $img['categories'] ) ) {
                         foreach ( $img['categories'] as $cat ) {
                             if ( self::create_slug( $cat ) === $category ) {
@@ -876,7 +1211,7 @@ class Visual_Portfolio_Get {
                     }
                 }
             } else {
-                $images = (array) $options['vp_images'];
+                $images = $options['images'];
             }
 
             // prepare titles and descriptions.
@@ -894,7 +1229,7 @@ class Visual_Portfolio_Get {
 
                 if ( $attachment ) {
                     // get image meta if needed.
-                    if ( 'none' !== $options['vp_images_titles_source'] || 'none' !== $options['vp_images_descriptions_source'] ) {
+                    if ( 'none' !== $options['images_titles_source'] || 'none' !== $options['images_descriptions_source'] ) {
                         if ( $attachment && 'attachment' === $attachment->post_type ) {
                             $img_meta['title']       = $attachment->post_title;
                             $img_meta['description'] = $attachment->post_content;
@@ -904,13 +1239,13 @@ class Visual_Portfolio_Get {
                     }
 
                     // title.
-                    if ( 'custom' !== $options['vp_images_titles_source'] ) {
-                        $images[ $k ]['title'] = $img_meta[ $options['vp_images_titles_source'] ];
+                    if ( 'custom' !== $options['images_titles_source'] ) {
+                        $images[ $k ]['title'] = isset( $img_meta[ $options['images_titles_source'] ] ) ? $img_meta[ $options['images_titles_source'] ] : '';
                     }
 
                     // description.
-                    if ( 'custom' !== $options['vp_images_descriptions_source'] ) {
-                        $images[ $k ]['description'] = $img_meta[ $options['vp_images_descriptions_source'] ];
+                    if ( 'custom' !== $options['images_descriptions_source'] ) {
+                        $images[ $k ]['description'] = isset( $img_meta[ $options['images_descriptions_source'] ] ) ? $img_meta[ $options['images_descriptions_source'] ] : '';
                     }
 
                     // add published date.
@@ -920,10 +1255,10 @@ class Visual_Portfolio_Get {
 
             // order.
             $custom_order           = false;
-            $custom_order_direction = $options['vp_images_order_direction'];
+            $custom_order_direction = $options['images_order_direction'];
 
-            if ( isset( $options['vp_images_order_by'] ) ) {
-                $custom_order = $options['vp_images_order_by'];
+            if ( isset( $options['images_order_by'] ) ) {
+                $custom_order = $options['images_order_by'];
             }
 
             // custom sorting.
@@ -1011,23 +1346,30 @@ class Visual_Portfolio_Get {
             }
         } else {
             $query_opts = array(
-                'showposts'      => $count,
                 'posts_per_page' => $count,
+                'showposts'      => $count,
                 'paged'          => $paged,
                 'orderby'        => 'post_date',
                 'order'          => 'DESC',
                 'post_type'      => 'portfolio',
             );
 
+            // Get all available categories for filter.
+            if ( $for_filter ) {
+                $query_opts['posts_per_page'] = -1;
+                $query_opts['showposts']      = -1;
+                $query_opts['paged']          = -1;
+            }
+
             // Post based.
-            if ( 'post-based' === $options['vp_content_source'] ) {
+            if ( 'post-based' === $options['content_source'] ) {
                 // Exclude IDs.
-                if ( ! empty( $options['vp_posts_excluded_ids'] ) ) {
-                    $query_opts['post__not_in'] = $options['vp_posts_excluded_ids'];
+                if ( ! empty( $options['posts_excluded_ids'] ) ) {
+                    $query_opts['post__not_in'] = $options['posts_excluded_ids'];
                 }
 
                 // Order By.
-                switch ( $options['vp_posts_order_by'] ) {
+                switch ( $options['posts_order_by'] ) {
                     case 'title':
                         $query_opts['orderby'] = 'title';
                         break;
@@ -1044,10 +1386,17 @@ class Visual_Portfolio_Get {
                         $query_opts['orderby'] = 'menu_order';
                         break;
 
+                    case 'comment_count':
+                        $query_opts['orderby'] = 'comment_count';
+                        break;
+
+                    case 'modified':
+                        $query_opts['orderby'] = 'modified';
+                        break;
+
                     case 'rand':
                         // Update ORDER BY clause to use vpf_random_seed.
                         $query_opts['orderby'] = 'RAND(' . self::get_rand_seed_session() . ')';
-
                         break;
 
                     default:
@@ -1056,26 +1405,33 @@ class Visual_Portfolio_Get {
                 }
 
                 // Order.
-                $query_opts['order'] = $options['vp_posts_order_direction'];
+                $query_opts['order'] = $options['posts_order_direction'];
 
-                if ( 'ids' === $options['vp_posts_source'] ) { // IDs.
+                if ( 'ids' === $options['posts_source'] ) { // IDs.
                     $query_opts['post_type']    = 'any';
                     $query_opts['post__not_in'] = array();
 
-                    if ( ! empty( $options['vp_posts_ids'] ) ) {
-                        $query_opts['post__in'] = $options['vp_posts_ids'];
+                    if ( ! empty( $options['posts_ids'] ) ) {
+                        $query_opts['post__in'] = $options['posts_ids'];
                     }
-                } elseif ( 'custom_query' === $options['vp_posts_source'] ) { // Custom Query.
+                } elseif ( 'custom_query' === $options['posts_source'] ) { // Custom Query.
                     $query_opts['post_type'] = 'any';
 
                     $tmp_arr = array();
-                    parse_str( html_entity_decode( $options['vp_posts_custom_query'] ), $tmp_arr );
+                    parse_str( html_entity_decode( $options['posts_custom_query'] ), $tmp_arr );
                     $query_opts = array_merge( $query_opts, $tmp_arr );
+                } elseif ( 'current_query' === $options['posts_source'] ) {
+                    $query_opts = $GLOBALS['wp_query']->query_vars;
                 } else {
-                    $query_opts['post_type'] = $options['vp_posts_source'];
+                    $query_opts['post_type'] = $options['posts_source'];
+
+                    // Post Types Set.
+                    if ( 'post_types_set' === $options['posts_source'] ) {
+                        $query_opts['post_type'] = (array) $options['post_types_set'];
+                    }
 
                     // Taxonomies.
-                    if ( ! empty( $options['vp_posts_taxonomies'] ) && ! isset( $query_opts['tax_query'] ) ) {
+                    if ( ! empty( $options['posts_taxonomies'] ) && ! isset( $query_opts['tax_query'] ) ) {
                         $terms_list = get_terms(
                             get_object_taxonomies(
                                 get_post_types(
@@ -1091,17 +1447,19 @@ class Visual_Portfolio_Get {
 
                         // phpcs:ignore
                         $query_opts['tax_query'] = array(
-                            'relation' => $options['vp_posts_taxonomies_relation'],
+                            // We save strings like 'or', 'and'
+                            // but to use it we need these strings in uppercase.
+                            'relation' => strtoupper( $options['posts_taxonomies_relation'] ),
                         );
 
                         // We need this empty array, because when taxonomy selected,
-                        // ant posts don't have this taxonomy, we will see all available posts.
+                        // and posts don't have this taxonomy, we will see all available posts.
                         // Related topic: https://wordpress.org/support/topic/exclude-certain-category-from-filter/.
-                        if ( 'OR' === $options['vp_posts_taxonomies_relation'] ) {
+                        if ( 'OR' === $query_opts['tax_query']['relation'] ) {
                             $query_opts['tax_query'][] = array();
                         }
 
-                        foreach ( $options['vp_posts_taxonomies'] as $taxonomy ) {
+                        foreach ( $options['posts_taxonomies'] as $taxonomy ) {
                             $taxonomy_name = null;
 
                             foreach ( $terms_list as $term ) {
@@ -1120,10 +1478,15 @@ class Visual_Portfolio_Get {
                             }
                         }
                     }
+
+                    // Offset.
+                    if ( $options['posts_offset'] ) {
+                        $query_opts['offset'] = $options['posts_offset'] + ( $paged - 1 ) * $count;
+                    }
                 }
 
-                // Avoid duplicate posts.
-                if ( $options['vp_posts_avoid_duplicate_posts'] ) {
+                // Avoid duplicates.
+                if ( $options['posts_avoid_duplicate_posts'] ) {
                     $not_id                     = (array) ( isset( $query_opts['post__not_in'] ) ? $query_opts['post__not_in'] : array() );
                     $query_opts['post__not_in'] = array_merge( $not_id, self::get_all_used_posts() );
 
@@ -1186,7 +1549,7 @@ class Visual_Portfolio_Get {
             }
         }
 
-        $query_opts = Visual_Portfolio_Extend::query_args( $query_opts, $options, $layout_id );
+        $query_opts = apply_filters( 'vpf_extend_query_args', $query_opts, $options, $layout_id );
 
         return $query_opts;
     }
@@ -1206,7 +1569,6 @@ class Visual_Portfolio_Get {
                 'notice' => $notice,
             )
         );
-        visual_portfolio()->include_template_style( 'visual-portfolio-notices-default', 'notices/style' );
     }
 
     /**
@@ -1214,15 +1576,15 @@ class Visual_Portfolio_Get {
      *
      * @param array $vp_options current vp_list options.
      */
-    private static function filter( $vp_options ) {
-        if ( ! $vp_options['vp_filter'] ) {
+    public static function filter( $vp_options ) {
+        if ( ! $vp_options['filter'] ) {
             return;
         }
 
         $terms           = array();
         $there_is_active = false;
-        $is_images       = 'images' === $vp_options['vp_content_source'];
-        $is_social       = 'social-stream' === $vp_options['vp_content_source'];
+        $is_images       = 'images' === $vp_options['content_source'];
+        $is_social       = 'social-stream' === $vp_options['content_source'];
 
         // Get active item.
         $active_item = false;
@@ -1280,11 +1642,6 @@ class Visual_Portfolio_Get {
         } else {
             $query_opts = self::get_query_params( $vp_options, true );
 
-            // Get all available categories for current $query_opts.
-            $query_opts['posts_per_page'] = -1;
-            $query_opts['showposts']      = -1;
-            $query_opts['paged']          = -1;
-
             /**
              * TODO: make caching using set_transient function. Info here - https://wordpress.stackexchange.com/a/145960
              */
@@ -1321,9 +1678,13 @@ class Visual_Portfolio_Get {
                     }
                 }
             }
+
             $portfolio_query->reset_postdata();
 
-            // stupid hack as wp_reset_postdata() function is not working for me...
+            // Sometimes, when we use WPBakery Page Builder, without this reset output is wrong.
+            wp_reset_postdata();
+
+            // stupid hack as wp_reset_postdata() function is not working in some situations...
             // phpcs:ignore
             $GLOBALS['post'] = $old_post;
 
@@ -1339,14 +1700,16 @@ class Visual_Portfolio_Get {
             if ( isset( $all_terms ) && is_array( $all_terms ) ) {
                 foreach ( $all_terms as $term ) {
                     if ( in_array( $term->term_id, $term_ids, true ) ) {
-                        $unique_name = $term->taxonomy . ':' . $term->slug;
+                        $unique_name = rawurlencode( $term->taxonomy . ':' ) . $term->slug;
 
                         $url = self::get_pagenum_link(
                             array(
-                                'vp_filter' => rawurlencode( $unique_name ),
+                                'vp_filter' => $unique_name,
                                 'vp_page'   => 1,
                             )
                         );
+
+                        $is_active = rawurldecode( $unique_name ) === $active_item;
 
                         $terms[ $unique_name ] = array(
                             'filter'      => $term->slug,
@@ -1356,12 +1719,12 @@ class Visual_Portfolio_Get {
                             'taxonomy'    => $term->taxonomy,
                             'id'          => $term->term_id,
                             'parent'      => $term->parent,
-                            'active'      => $active_item === $unique_name,
+                            'active'      => $is_active,
                             'url'         => $url,
-                            'class'       => 'vp-filter__item' . ( $active_item === $unique_name ? ' vp-filter__item-active' : '' ),
+                            'class'       => 'vp-filter__item' . ( $is_active ? ' vp-filter__item-active' : '' ),
                         );
 
-                        if ( $active_item === $unique_name ) {
+                        if ( $is_active ) {
                             $there_is_active = true;
                         }
                     }
@@ -1370,12 +1733,12 @@ class Visual_Portfolio_Get {
         }
 
         // Add 'All' active item.
-        if ( ! empty( $terms ) && $vp_options['vp_filter_text_all'] ) {
+        if ( ! empty( $terms ) && $vp_options['filter_text_all'] ) {
             array_unshift(
                 $terms,
                 array(
                     'filter'      => '*',
-                    'label'       => $vp_options['vp_filter_text_all'],
+                    'label'       => $vp_options['filter_text_all'],
                     'description' => false,
                     'count'       => false,
                     'id'          => 0,
@@ -1399,7 +1762,7 @@ class Visual_Portfolio_Get {
 
         // get options for the current filter.
         $filter_options      = array();
-        $filter_options_slug = 'vp_filter_' . $vp_options['vp_filter'] . '__';
+        $filter_options_slug = 'filter_' . $vp_options['filter'] . '__';
 
         foreach ( $vp_options as $k => $opt ) {
             // add option to array.
@@ -1416,16 +1779,31 @@ class Visual_Portfolio_Get {
 
         $args = array(
             'class'      => 'vp-filter',
-            'items'      => Visual_Portfolio_Extend::filter_items( $terms, $vp_options ),
-            'align'      => $vp_options['vp_filter_align'],
-            'show_count' => $vp_options['vp_filter_show_count'],
+            // phpcs:ignore
+            /*
+             * Example:
+                array(
+                    array(
+                        'filter'      => '*',
+                        'label'       => $options['filter_text_all'],
+                        'description' => false,
+                        'count'       => false,
+                        'active'      => true,
+                        'url'         => Visual_Portfolio_Get::get_pagenum_link(
+                            array(
+                                'vp_filter' => '',
+                                'vp_page' => 1,
+                            )
+                        ),
+                        'class'       => 'vp-filter__item',
+                    ),
+                )
+             */
+            'items'      => apply_filters( 'vpf_extend_filter_items', $terms, $vp_options ),
+            'show_count' => $vp_options['filter_show_count'],
             'opts'       => $filter_options,
             'vp_opts'    => $vp_options,
         );
-
-        if ( $vp_options['vp_filter_align'] ) {
-            $args['class'] .= ' vp-filter__align-' . $vp_options['vp_filter_align'];
-        }
 
         ?>
         <div class="vp-portfolio__filter-wrap">
@@ -1433,11 +1811,18 @@ class Visual_Portfolio_Get {
 
         $filter_style_pref = '';
 
-        if ( 'default' !== $vp_options['vp_filter'] ) {
-            $filter_style_pref = '/' . $vp_options['vp_filter'];
+        if ( 'default' !== $vp_options['filter'] ) {
+            $filter_style_pref = '/' . $vp_options['filter'];
         }
 
         visual_portfolio()->include_template( 'items-list/filter' . $filter_style_pref . '/filter', $args );
+
+        // We need to include these styles, since users can insert filters using separate shortcode.
+        Visual_Portfolio_Assets::store_used_assets(
+            'visual-portfolio-filter-' . $vp_options['filter'],
+            'items-list/filter' . $filter_style_pref . '/style',
+            'template_style'
+        );
 
         ?>
         </div>
@@ -1449,8 +1834,8 @@ class Visual_Portfolio_Get {
      *
      * @param array $vp_options current vp_list options.
      */
-    private static function sort( $vp_options ) {
-        if ( ! $vp_options['vp_sort'] ) {
+    public static function sort( $vp_options ) {
+        if ( ! $vp_options['sort'] ) {
             return;
         }
 
@@ -1465,7 +1850,8 @@ class Visual_Portfolio_Get {
             $active_item = sanitize_text_field( wp_unslash( $_GET['vp_sort'] ) );
         }
 
-        $sort_items = Visual_Portfolio_Extend::sort_items(
+        $sort_items = apply_filters(
+            'vpf_extend_sort_items',
             array(
                 ''           => esc_html__( 'Default sorting', 'visual-portfolio' ),
                 'date_desc'  => esc_html__( 'Sort by date (newest)', 'visual-portfolio' ),
@@ -1499,7 +1885,7 @@ class Visual_Portfolio_Get {
 
         // get options for the current sort.
         $sort_options      = array();
-        $sort_options_slug = 'vp_sort_' . $vp_options['vp_sort'] . '__';
+        $sort_options_slug = 'sort_' . $vp_options['sort'] . '__';
 
         foreach ( $vp_options as $k => $opt ) {
             // add option to array.
@@ -1517,14 +1903,9 @@ class Visual_Portfolio_Get {
         $args = array(
             'class'   => 'vp-sort',
             'items'   => $terms,
-            'align'   => $vp_options['vp_sort_align'],
             'opts'    => $sort_options,
             'vp_opts' => $vp_options,
         );
-
-        if ( $vp_options['vp_sort_align'] ) {
-            $args['class'] .= ' vp-sort__align-' . $vp_options['vp_sort_align'];
-        }
 
         ?>
         <div class="vp-portfolio__sort-wrap">
@@ -1532,11 +1913,18 @@ class Visual_Portfolio_Get {
 
         $sort_style_pref = '';
 
-        if ( 'default' !== $vp_options['vp_sort'] ) {
-            $sort_style_pref = '/' . $vp_options['vp_sort'];
+        if ( 'default' !== $vp_options['sort'] ) {
+            $sort_style_pref = '/' . $vp_options['sort'];
         }
 
         visual_portfolio()->include_template( 'items-list/sort' . $sort_style_pref . '/sort', $args );
+
+        // We need to include these styles, since users can insert sort using separate shortcode.
+        Visual_Portfolio_Assets::store_used_assets(
+            'visual-portfolio-sort-' . $vp_options['sort'],
+            'items-list/sort' . $sort_style_pref . '/style',
+            'template_style'
+        );
 
         ?>
         </div>
@@ -1568,11 +1956,27 @@ class Visual_Portfolio_Get {
     private static function each_item( $args ) {
         global $post;
 
-        $is_posts = 'post-based' === $args['vp_opts']['vp_content_source'] || 'portfolio' === $args['vp_opts']['vp_content_source'];
+        $is_posts = 'post-based' === $args['vp_opts']['content_source'] || 'portfolio' === $args['vp_opts']['content_source'];
+
+        // In older plugin versions we used the query objects in these templates.
+        // And some theme authors used these data to run wp functions to output posts data.
+        // In order to add back-compatibility, we need to "restore" such a possibility.
+        //
+        // Example: https://wordpress.org/support/topic/title-and-link-error-for-blog/.
+        $set_post_object = $is_posts && isset( $args['post_id'] ) && $args['post_id'];
+
+        if ( $set_post_object ) {
+            // phpcs:ignore
+            $post = get_post( $args['post_id'] );
+
+            setup_postdata( $post );
+        }
 
         // prepare image.
-        $args['image']          = Visual_Portfolio_Images::get_attachment_image( $args['image_id'], $args['img_size'], false, '', true );
-        $args['image_noscript'] = Visual_Portfolio_Images::get_attachment_image( $args['image_id'], $args['img_size'], false, '', false );
+        $args['image'] = Visual_Portfolio_Images::get_attachment_image( $args['image_id'], $args['img_size'], false, '' );
+
+        // fallback for old templates versions.
+        $args['image_noscript'] = '';
 
         // prepare date.
         if ( isset( $args['opts']['show_date'] ) ) {
@@ -1589,11 +1993,20 @@ class Visual_Portfolio_Get {
             $args['published_human_format']    = $args['published'];
         }
 
+        // add video format args.
+        if ( 'video' === $args['format'] && $args['video'] ) {
+            $args['format_video_url'] = $args['video'];
+
+            if ( ! $is_posts ) {
+                $args['url'] = $args['video'];
+            }
+        }
+
         // prepare read more button.
         if ( isset( $args['opts']['show_read_more'] ) && $args['opts']['show_read_more'] ) {
             if ( $is_posts && 'more_tag' === $args['opts']['show_read_more'] ) {
-                if ( strpos( $post->post_content, '<!--more-->' ) ) {
-                    $args['opts']['read_more_url'] = $args['url'] . '#more-' . get_the_ID();
+                if ( strpos( get_post_field( 'post_content', $args['post_id'] ), '<!--more-->' ) ) {
+                    $args['opts']['read_more_url'] = $args['url'] . '#more-' . $args['post_id'];
                 } else {
                     $args['opts']['show_read_more'] = false;
                 }
@@ -1602,130 +2015,68 @@ class Visual_Portfolio_Get {
             }
         }
 
-        // add video format args.
-        if ( 'video' === $args['format'] && $args['video'] ) {
-            $args['format_video_url'] = $args['video'];
-        }
-
         // Click action.
-        $popup_image = false;
-        $popup_video = false;
+        $args['url_target'] = false;
+        $args['url_rel']    = false;
 
-        switch ( $args['vp_opts']['vp_items_click_action'] ) {
+        switch ( $args['vp_opts']['items_click_action'] ) {
             case 'popup_gallery':
-                if ( isset( $args['allow_popup'] ) && $args['allow_popup'] ) {
-                    if ( isset( $args['format_video_url'] ) && $args['format_video_url'] ) {
-                        $popup_video = array(
-                            'url' => $args['format_video_url'],
-                        );
-                    } else {
-                        $img_id = $args['image_id'] ? $args['image_id'] : $args['no_image'];
-
-                        if ( $img_id ) {
-                            $attachment = get_post( $args['image_id'] );
-                            if ( $attachment && 'attachment' === $attachment->post_type ) {
-                                $img_meta    = wp_get_attachment_image_src( $args['image_id'], $args['img_size_popup'] );
-                                $img_md_meta = wp_get_attachment_image_src( $args['image_id'], $args['img_size_md_popup'] );
-                                $img_sm_meta = wp_get_attachment_image_src( $args['image_id'], $args['img_size_sm_popup'] );
-
-                                $popup_image = apply_filters(
-                                    'vpf_extend_popup_image',
-                                    array(
-                                        'id'          => $args['image_id'],
-                                        'title'       => $attachment->post_title,
-                                        'description' => $attachment->post_content,
-                                        'caption'     => wp_get_attachment_caption( $attachment->ID ),
-                                        'alt'         => get_post_meta( $attachment->ID, '_wp_attachment_image_alt', true ),
-                                        'url'         => $img_meta[0],
-                                        'srcset'      => wp_get_attachment_image_srcset( $args['image_id'], $args['img_size_popup'] ),
-                                        'width'       => $img_meta[1],
-                                        'height'      => $img_meta[2],
-                                        'md_url'      => $img_md_meta[0],
-                                        'md_width'    => $img_md_meta[1],
-                                        'md_height'   => $img_md_meta[2],
-                                        'sm_url'      => $img_sm_meta[0],
-                                        'sm_width'    => $img_sm_meta[1],
-                                        'sm_height'   => $img_sm_meta[2],
-                                    )
-                                );
-                            } elseif ( $args['image_id'] ) {
-                                $popup_image = apply_filters( 'vpf_extend_custom_popup_image', false, $args['image_id'] );
-                            }
-                        }
-                    }
-                }
                 break;
             case false:
                 $args['url'] = false;
                 break;
             default:
-                $args['url_target'] = $args['vp_opts']['vp_items_click_action_url_target'] ? $args['vp_opts']['vp_items_click_action_url_target'] : '';
+                $args['url_target'] = $args['vp_opts']['items_click_action_url_target'] ? $args['vp_opts']['items_click_action_url_target'] : false;
+                $args['url_rel']    = $args['vp_opts']['items_click_action_url_rel'] ? $args['vp_opts']['items_click_action_url_rel'] : false;
                 break;
         }
 
         // No Image.
         if ( ! $args['image'] && $args['no_image'] ) {
-            $args['image']          = Visual_Portfolio_Images::get_attachment_image( $args['no_image'], $args['img_size'] );
-            $args['image_noscript'] = Visual_Portfolio_Images::get_attachment_image( $args['no_image'], $args['img_size'], false, '', false );
+            $args['image'] = Visual_Portfolio_Images::get_attachment_image( $args['no_image'], $args['img_size'], false, '' );
+        }
+
+        // Class.
+        $args['class'] = 'vp-portfolio__item-wrap';
+        if ( $is_posts ) {
+            // post_class functionality.
+            $args['class'] = join( ' ', get_post_class( $args['class'], $args['post_id'] ) );
+        }
+        if ( $args['uid'] ) {
+            $args['class'] .= ' vp-portfolio__item-uid-' . esc_attr( $args['uid'] );
         }
 
         $args = apply_filters( 'vpf_each_item_args', $args );
 
-        // Posts Classes.
-        $class_name = 'vp-portfolio__item-wrap';
-        if ( $is_posts ) {
-            // post_class functionality.
-            $class_name = join( ' ', get_post_class( $class_name, get_the_ID() ) );
-        }
-
         // Tag Name.
         $tag_name = $is_posts ? 'article' : 'div';
+        $tag_name = apply_filters( 'vpf_each_item_tag_name', $tag_name, $args );
+
+        $attrs = array(
+            'class'          => $args['class'],
+            'data-vp-filter' => $args['filter'],
+        );
+
+        if ( $args['focal_point'] && ! empty( $args['focal_point'] ) ) {
+            $attrs['style'] = '--vp-images__object-position: ' . esc_attr( 100 * floatval( $args['focal_point']['x'] ) ) . '% ' . esc_attr( 100 * floatval( $args['focal_point']['y'] ) ) . '%;';
+        }
+
+        $attrs        = apply_filters( 'vpf_each_item_tag_attrs', $attrs, $args );
+        $attrs_string = '';
+
+        foreach ( $attrs as $name => $val ) {
+            $attrs_string .= ( $attrs_string ? ' ' : '' ) . esc_attr( $name ) . '="' . esc_attr( $val ) . '"';
+        }
+
         ?>
 
-        <<?php echo esc_attr( $tag_name ); ?> class="<?php echo esc_attr( $class_name ); ?>" data-vp-filter="<?php echo esc_attr( $args['filter'] ); ?>">
-            <?php
-            if ( $popup_image ) {
-                $title_source       = $args['vp_opts']['vp_items_click_action_popup_title_source'] ? $args['vp_opts']['vp_items_click_action_popup_title_source'] : '';
-                $description_source = $args['vp_opts']['vp_items_click_action_popup_description_source'] ? $args['vp_opts']['vp_items_click_action_popup_description_source'] : '';
-                ?>
-                <div class="vp-portfolio__item-popup"
-                    style="display: none;"
-                    data-vp-popup-img="<?php echo esc_url( $popup_image['url'] ); ?>"
-                    data-vp-popup-img-srcset="<?php echo esc_attr( $popup_image['srcset'] ); ?>"
-                    data-vp-popup-img-size="<?php echo esc_attr( $popup_image['width'] . 'x' . $popup_image['height'] ); ?>"
-                    data-vp-popup-md-img="<?php echo esc_url( $popup_image['md_url'] ); ?>"
-                    data-vp-popup-md-img-size="<?php echo esc_attr( $popup_image['md_width'] . 'x' . $popup_image['md_height'] ); ?>"
-                    data-vp-popup-sm-img="<?php echo esc_url( $popup_image['sm_url'] ); ?>"
-                    data-vp-popup-sm-img-size="<?php echo esc_attr( $popup_image['sm_width'] . 'x' . $popup_image['sm_height'] ); ?>"
-                >
-                    <?php
-                    if ( isset( $popup_image[ $title_source ] ) && $popup_image[ $title_source ] ) {
-                        ?>
-                        <h3 class="vp-portfolio__item-popup-title"><?php echo esc_html( $popup_image[ $title_source ] ); ?></h3>
-                        <?php
-                    }
-                    if ( isset( $popup_image[ $description_source ] ) && $popup_image[ $description_source ] ) {
-                        ?>
-                        <div class="vp-portfolio__item-popup-description"><?php echo wp_kses_post( $popup_image[ $description_source ] ); ?></div>
-                        <?php
-                    }
-                    ?>
-                </div>
-                <?php
-            } elseif ( $popup_video ) {
-                ?>
-                <div class="vp-portfolio__item-popup"
-                    style="display: none;"
-                    data-vp-popup-video="<?php echo esc_attr( $popup_video['url'] ); ?>"
-                ></div>
-                <?php
-            }
-            ?>
+        <<?php echo esc_attr( $tag_name ); ?> <?php echo $attrs_string; // phpcs:ignore ?>>
+            <?php self::item_popup_data( $args ); ?>
             <figure class="vp-portfolio__item">
                 <?php
                 $items_style_pref = '';
-                if ( 'default' !== $args['vp_opts']['vp_items_style'] ) {
-                    $items_style_pref = '/' . $args['vp_opts']['vp_items_style'];
+                if ( 'default' !== $args['vp_opts']['items_style'] ) {
+                    $items_style_pref = '/' . $args['vp_opts']['items_style'];
                 }
                 visual_portfolio()->include_template( 'items-list/items-style' . $items_style_pref . '/image', $args );
                 visual_portfolio()->include_template( 'items-list/items-style' . $items_style_pref . '/meta', $args );
@@ -1733,25 +2084,122 @@ class Visual_Portfolio_Get {
             </figure>
         </<?php echo esc_attr( $tag_name ); ?>>
         <?php
+
+        if ( $set_post_object ) {
+            wp_reset_postdata();
+        }
+    }
+
+    /**
+     * Print item popup data.
+     *
+     * @param array $args - item args.
+     */
+    private static function item_popup_data( $args ) {
+        $popup_image = false;
+        $popup_video = false;
+
+        if ( isset( $args['allow_popup'] ) && $args['allow_popup'] ) {
+            if ( isset( $args['format_video_url'] ) && $args['format_video_url'] ) {
+                $popup_video = array(
+                    'url' => $args['format_video_url'],
+                );
+            } else {
+                $img_id = $args['image_id'] ? $args['image_id'] : $args['no_image'];
+
+                if ( $img_id ) {
+                    $attachment = get_post( $args['image_id'] );
+                    if ( $attachment && 'attachment' === $attachment->post_type ) {
+                        $img_meta    = wp_get_attachment_image_src( $args['image_id'], $args['img_size_popup'] );
+                        $img_md_meta = wp_get_attachment_image_src( $args['image_id'], $args['img_size_md_popup'] );
+                        $img_sm_meta = wp_get_attachment_image_src( $args['image_id'], $args['img_size_sm_popup'] );
+
+                        $popup_image = apply_filters(
+                            'vpf_popup_image_data',
+                            array(
+                                'id'          => $args['image_id'],
+                                'title'       => $attachment->post_title,
+                                'description' => $attachment->post_content,
+                                'caption'     => wp_get_attachment_caption( $attachment->ID ),
+                                'alt'         => get_post_meta( $attachment->ID, '_wp_attachment_image_alt', true ),
+                                'url'         => $img_meta[0],
+                                'srcset'      => wp_get_attachment_image_srcset( $args['image_id'], $args['img_size_popup'] ),
+                                'width'       => $img_meta[1],
+                                'height'      => $img_meta[2],
+                                'md_url'      => $img_md_meta[0],
+                                'md_width'    => $img_md_meta[1],
+                                'md_height'   => $img_md_meta[2],
+                                'sm_url'      => $img_sm_meta[0],
+                                'sm_width'    => $img_sm_meta[1],
+                                'sm_height'   => $img_sm_meta[2],
+                            )
+                        );
+                    } elseif ( $args['image_id'] ) {
+                        $popup_image = apply_filters( 'vpf_popup_custom_image_data', false, $args['image_id'] );
+                    }
+                }
+            }
+        }
+
+        ob_start();
+
+        if ( $popup_image ) {
+            $title_source       = $args['vp_opts']['items_click_action_popup_title_source'] ? $args['vp_opts']['items_click_action_popup_title_source'] : '';
+            $description_source = $args['vp_opts']['items_click_action_popup_description_source'] ? $args['vp_opts']['items_click_action_popup_description_source'] : '';
+            ?>
+            <div class="vp-portfolio__item-popup"
+                style="display: none;"
+                data-vp-popup-img="<?php echo esc_url( $popup_image['url'] ); ?>"
+                data-vp-popup-img-srcset="<?php echo esc_attr( $popup_image['srcset'] ); ?>"
+                data-vp-popup-img-size="<?php echo esc_attr( $popup_image['width'] . 'x' . $popup_image['height'] ); ?>"
+                data-vp-popup-md-img="<?php echo esc_url( $popup_image['md_url'] ); ?>"
+                data-vp-popup-md-img-size="<?php echo esc_attr( $popup_image['md_width'] . 'x' . $popup_image['md_height'] ); ?>"
+                data-vp-popup-sm-img="<?php echo esc_url( $popup_image['sm_url'] ); ?>"
+                data-vp-popup-sm-img-size="<?php echo esc_attr( $popup_image['sm_width'] . 'x' . $popup_image['sm_height'] ); ?>"
+            >
+                <?php
+                if ( isset( $popup_image[ $title_source ] ) && $popup_image[ $title_source ] ) {
+                    ?>
+                    <h3 class="vp-portfolio__item-popup-title"><?php echo esc_html( $popup_image[ $title_source ] ); ?></h3>
+                    <?php
+                }
+                if ( isset( $popup_image[ $description_source ] ) && $popup_image[ $description_source ] ) {
+                    ?>
+                    <div class="vp-portfolio__item-popup-description"><?php echo wp_kses_post( $popup_image[ $description_source ] ); ?></div>
+                    <?php
+                }
+                ?>
+            </div>
+            <?php
+        } elseif ( $popup_video ) {
+            ?>
+            <div class="vp-portfolio__item-popup"
+                style="display: none;"
+                data-vp-popup-video="<?php echo esc_url( $popup_video['url'] ); ?>"
+            ></div>
+            <?php
+        }
+
+        $popup_output = ob_get_clean();
+        $popup_output = apply_filters( 'vpf_popup_output', $popup_output, $args );
+
+        // phpcs:ignore
+        echo $popup_output;
     }
 
     /**
      * Print pagination
      *
      * @param array $vp_options - current vp_list options.
-     * @param array $args - pagination args.
-     *      'start_page'
-     *      'max_pages'
-     *      'next_page_url'.
      */
-    private static function pagination( $vp_options, $args ) {
-        if ( ! $vp_options['vp_pagination_style'] || ! $vp_options['vp_pagination'] ) {
+    public static function pagination( $vp_options ) {
+        if ( ! $vp_options['pagination_style'] || ! $vp_options['pagination'] ) {
             return;
         }
 
         // get options for the current pagination.
         $pagination_options      = array();
-        $pagination_options_slug = 'vp_pagination_' . $vp_options['vp_pagination_style'] . '__';
+        $pagination_options_slug = 'pagination_' . $vp_options['pagination_style'] . '__';
         foreach ( $vp_options as $k => $opt ) {
             // add option to array.
             if ( substr( $k, 0, strlen( $pagination_options_slug ) ) === $pagination_options_slug ) {
@@ -1766,22 +2214,18 @@ class Visual_Portfolio_Get {
         }
 
         $args = array(
-            'type'          => $vp_options['vp_pagination'],
-            'next_page_url' => $args['next_page_url'],
-            'start_page'    => $args['start_page'],
-            'max_pages'     => $args['max_pages'],
+            'type'          => $vp_options['pagination'],
+            'next_page_url' => $vp_options['next_page_url'],
+            'start_page'    => $vp_options['start_page'],
+            'max_pages'     => $vp_options['max_pages'],
             'class'         => 'vp-pagination',
-            'align'         => $vp_options['vp_pagination_align'],
             'opts'          => $pagination_options,
             'vp_opts'       => $vp_options,
         );
 
+        // No more posts.
         if ( ! $args['next_page_url'] ) {
             $args['class'] .= ' vp-pagination__no-more';
-        }
-
-        if ( $vp_options['vp_pagination_align'] ) {
-            $args['class'] .= ' vp-pagination__align-' . $vp_options['vp_pagination_align'];
         }
 
         ?>
@@ -1789,26 +2233,38 @@ class Visual_Portfolio_Get {
         <?php
 
         $pagination_style_pref = '';
-        if ( 'default' !== $vp_options['vp_pagination_style'] ) {
-            $pagination_style_pref = '/' . $vp_options['vp_pagination_style'];
+        if ( 'default' !== $vp_options['pagination_style'] ) {
+            $pagination_style_pref = '/' . $vp_options['pagination_style'];
         }
 
-        switch ( $vp_options['vp_pagination'] ) {
+        switch ( $vp_options['pagination'] ) {
             case 'infinite':
             case 'load-more':
-                if ( 'infinite' === $vp_options['vp_pagination'] ) {
-                    $args['text_load']     = $vp_options['vp_pagination_infinite_text_load'];
-                    $args['text_loading']  = $vp_options['vp_pagination_infinite_text_loading'];
-                    $args['text_end_list'] = $vp_options['vp_pagination_infinite_text_end_list'];
+                if ( 'infinite' === $vp_options['pagination'] ) {
+                    $args['text_load']     = $vp_options['pagination_infinite_text_load'];
+                    $args['text_loading']  = $vp_options['pagination_infinite_text_loading'];
+                    $args['text_end_list'] = $vp_options['pagination_infinite_text_end_list'];
                 } else {
-                    $args['text_load']     = $vp_options['vp_pagination_load_more_text_load'];
-                    $args['text_loading']  = $vp_options['vp_pagination_load_more_text_loading'];
-                    $args['text_end_list'] = $vp_options['vp_pagination_load_more_text_end_list'];
+                    $args['text_load']     = $vp_options['pagination_load_more_text_load'];
+                    $args['text_loading']  = $vp_options['pagination_load_more_text_loading'];
+                    $args['text_end_list'] = $vp_options['pagination_load_more_text_end_list'];
                 }
 
-                visual_portfolio()->include_template( 'items-list/pagination' . $pagination_style_pref . '/' . $vp_options['vp_pagination'], $args );
+                if ( ! $vp_options['pagination_hide_on_end'] || $args['next_page_url'] ) {
+                    visual_portfolio()->include_template( 'items-list/pagination' . $pagination_style_pref . '/' . $vp_options['pagination'], $args );
+                }
+
                 break;
             default:
+                // Scroll to top.
+                if ( $vp_options['pagination_paged__scroll_top'] ) {
+                    $args['class'] .= ' vp-pagination__scroll-top';
+
+                    if ( isset( $vp_options['pagination_paged__scroll_top_offset'] ) ) {
+                        $args['scroll_top_offset'] = $vp_options['pagination_paged__scroll_top_offset'];
+                    }
+                }
+
                 $pagination_links = paginate_links(
                     array(
                         'base'      => esc_url_raw(
@@ -1873,12 +2329,12 @@ class Visual_Portfolio_Get {
                             }
 
                             // skip arrows if disabled.
-                            if ( ! $vp_options['vp_pagination_paged__show_arrows'] && ( $arr['is_prev_arrow'] || $arr['is_next_arrow'] ) ) {
+                            if ( ! $vp_options['pagination_paged__show_arrows'] && ( $arr['is_prev_arrow'] || $arr['is_next_arrow'] ) ) {
                                 continue;
                             }
 
                             // skip numbers if disabled.
-                            if ( ! $vp_options['vp_pagination_paged__show_numbers'] && ! $arr['is_prev_arrow'] && ! $arr['is_next_arrow'] ) {
+                            if ( ! $vp_options['pagination_paged__show_numbers'] && ! $arr['is_prev_arrow'] && ! $arr['is_next_arrow'] ) {
                                 continue;
                             }
 
@@ -1889,10 +2345,6 @@ class Visual_Portfolio_Get {
 
                 if ( ! empty( $filtered_links ) ) {
                     $args['items'] = $filtered_links;
-                    if ( $vp_options['vp_pagination_paged__show_arrows'] ) {
-                        $args['arrows_icon_prev'] = $vp_options['vp_pagination_paged__arrows_icon_prev'];
-                        $args['arrows_icon_next'] = $vp_options['vp_pagination_paged__arrows_icon_next'];
-                    }
                     visual_portfolio()->include_template( 'items-list/pagination' . $pagination_style_pref . '/paged', $args );
                 }
 
@@ -1936,6 +2388,8 @@ class Visual_Portfolio_Get {
 
         // Add custom query args.
         $current_url = add_query_arg( $query_arg, $current_url );
+
+        $current_url = apply_filters( 'vpf_get_pagenum_link', $current_url, $query_arg );
 
         return $current_url;
     }
@@ -2104,3 +2558,5 @@ class Visual_Portfolio_Get {
         return $tags;
     }
 }
+
+new Visual_Portfolio_Get();

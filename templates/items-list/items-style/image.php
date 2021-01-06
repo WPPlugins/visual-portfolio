@@ -4,39 +4,49 @@
  *
  * @var $args
  * @var $opts
+ *
  * @package visual-portfolio
  */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+$link_data = array(
+    'href'   => $args['url'],
+    'target' => $args['url_target'],
+    'rel'    => $args['url_rel'],
+);
+
 ?>
 
 <div class="vp-portfolio__item-img-wrap">
     <div class="vp-portfolio__item-img">
+        <?php visual_portfolio()->include_template( 'global/link-start', $link_data ); ?>
+
         <?php
-        if ( $args['url'] ) {
-            ?>
-            <a href="<?php echo esc_url( $args['url'] ); ?>"
-                <?php
-                if ( isset( $args['url_target'] ) && $args['url_target'] ) :
-                    ?>
-                    target="<?php echo esc_attr( $args['url_target'] ); ?>"
-                    <?php
-                endif;
-                ?>
-            >
-                <noscript><?php echo wp_kses( $args['image_noscript'], $args['image_allowed_html'] ); ?></noscript>
-                <?php echo wp_kses( $args['image'], $args['image_allowed_html'] ); ?>
-            </a>
-            <?php
-        } else {
-            ?>
-            <noscript><?php echo wp_kses( $args['image_noscript'], $args['image_allowed_html'] ); ?></noscript>
-            <?php
-            echo wp_kses( $args['image'], $args['image_allowed_html'] );
-        }
+        // Show Image.
+        visual_portfolio()->include_template(
+            'items-list/item-parts/image',
+            array( 'image' => $args['image'] )
+        );
         ?>
+
+        <div class="vp-portfolio__item-img-overlay">
+            <?php
+            // Show Icon.
+            visual_portfolio()->include_template(
+                'items-list/item-parts/icon',
+                array(
+                    'args' => $args,
+                    'opts' => $opts,
+                )
+            );
+            ?>
+        </div>
+
+        <?php visual_portfolio()->include_template( 'global/link-end', $link_data ); ?>
     </div>
 </div>

@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name:  Visual Portfolio
- * Description:  Portfolio post type with visual editor
- * Version:      1.16.2
+ * Plugin Name:  Visual Portfolio, Posts & Image Gallery
+ * Description:  Modern gallery and portfolio plugin with advanced layouts editor. Clean and powerful gallery styles with enormous settings in the Gutenberg block.
+ * Version:      2.10.5
  * Author:       nK
  * Author URI:   https://nkdev.info
  * License:      GPLv2 or later
@@ -34,11 +34,17 @@ class Visual_Portfolio {
     public static function instance() {
         if ( is_null( self::$instance ) ) {
             self::$instance = new self();
-            self::$instance->init_options();
-            self::$instance->init_hooks();
+            self::$instance->init();
         }
         return self::$instance;
     }
+
+    /**
+     * Basename of plugin main file
+     *
+     * @var $plugin_basename
+     */
+    public $plugin_basename;
 
     /**
      * Path to the plugin directory
@@ -55,32 +61,18 @@ class Visual_Portfolio {
     public $plugin_url;
 
     /**
-     * Plugin name
+     * Path to the pro plugin directory
      *
-     * @var $plugin_name
+     * @var $plugin_path
      */
-    public $plugin_name;
+    public $pro_plugin_path;
 
     /**
-     * Plugin version
+     * URL to the pro plugin directory
      *
-     * @var $plugin_version
+     * @var $plugin_url
      */
-    public $plugin_version;
-
-    /**
-     * Plugin slug
-     *
-     * @var $plugin_slug
-     */
-    public $plugin_slug;
-
-    /**
-     * Plugin name sanitized
-     *
-     * @var $plugin_name_sanitized
-     */
-    public $plugin_name_sanitized;
+    public $pro_plugin_url;
 
     /**
      * Visual_Portfolio constructor.
@@ -92,36 +84,21 @@ class Visual_Portfolio {
     /**
      * Init options
      */
-    public function init_options() {
-        $this->plugin_path = plugin_dir_path( __FILE__ );
-        $this->plugin_url  = plugin_dir_url( __FILE__ );
+    public function init() {
+        $this->plugin_basename = plugin_basename( __FILE__ );
+        $this->plugin_path     = plugin_dir_path( __FILE__ );
+        $this->plugin_url      = plugin_dir_url( __FILE__ );
+
+        if ( function_exists( 'visual_portfolio_pro' ) ) {
+            $this->pro_plugin_path = plugin_dir_path( WP_PLUGIN_DIR . '/visual-portfolio-pro/class-visual-portfolio-pro.php' );
+            $this->pro_plugin_url  = plugin_dir_url( WP_PLUGIN_DIR . '/visual-portfolio-pro/class-visual-portfolio-pro.php' );
+        }
 
         // load textdomain.
         load_plugin_textdomain( 'visual-portfolio', false, basename( dirname( __FILE__ ) ) . '/languages' );
 
         // include helper files.
         $this->include_dependencies();
-
-        // register images sizes.
-        $this->add_image_sizes();
-
-        // init classes.
-        new Visual_Portfolio_Settings();
-        new Visual_Portfolio_Rest();
-        new Visual_Portfolio_Get();
-        new Visual_Portfolio_Shortcode();
-        new Visual_Portfolio_Preview();
-        new Visual_Portfolio_Admin();
-        new Visual_Portfolio_TinyMCE();
-        new Visual_Portfolio_VC();
-        new Visual_Portfolio_Elementor();
-    }
-
-    /**
-     * Init hooks
-     */
-    public function init_hooks() {
-        add_action( 'admin_init', array( $this, 'admin_init' ) );
     }
 
     /**
@@ -139,78 +116,47 @@ class Visual_Portfolio {
     }
 
     /**
-     * Init variables
-     */
-    public function admin_init() {
-        // get current plugin data.
-        $data                        = get_plugin_data( __FILE__ );
-        $this->plugin_name           = $data['Name'];
-        $this->plugin_version        = $data['Version'];
-        $this->plugin_slug           = plugin_basename( __FILE__, '.php' );
-        $this->plugin_name_sanitized = basename( __FILE__, '.php' );
-    }
-
-    /**
-     * Add image sizes.
-     */
-    public function add_image_sizes() {
-        $sm       = Visual_Portfolio_Settings::get_option( 'sm', 'vp_images', false ) ? Visual_Portfolio_Settings::get_option( 'sm', 'vp_images', false ) : 500;
-        $md       = Visual_Portfolio_Settings::get_option( 'md', 'vp_images', false ) ? Visual_Portfolio_Settings::get_option( 'md', 'vp_images', false ) : 800;
-        $lg       = Visual_Portfolio_Settings::get_option( 'lg', 'vp_images', false ) ? Visual_Portfolio_Settings::get_option( 'lg', 'vp_images', false ) : 1280;
-        $xl       = Visual_Portfolio_Settings::get_option( 'xl', 'vp_images', false ) ? Visual_Portfolio_Settings::get_option( 'xl', 'vp_images', false ) : 1920;
-        $sm_popup = Visual_Portfolio_Settings::get_option( 'sm_popup', 'vp_images', false ) ? Visual_Portfolio_Settings::get_option( 'sm_popup', 'vp_images', false ) : 500;
-        $md_popup = Visual_Portfolio_Settings::get_option( 'md_popup', 'vp_images', false ) ? Visual_Portfolio_Settings::get_option( 'md_popup', 'vp_images', false ) : 800;
-        $xl_popup = Visual_Portfolio_Settings::get_option( 'xl_popup', 'vp_images', false ) ? Visual_Portfolio_Settings::get_option( 'xl_popup', 'vp_images', false ) : 1920;
-
-        // custom image sizes.
-        add_image_size( 'vp_sm', $sm, $sm );
-        add_image_size( 'vp_md', $md, $md );
-        add_image_size( 'vp_lg', $lg, $lg );
-        add_image_size( 'vp_xl', $xl, $xl );
-        add_image_size( 'vp_sm_popup', $sm_popup, $sm_popup );
-        add_image_size( 'vp_md_popup', $md_popup, $md_popup );
-        add_image_size( 'vp_xl_popup', $xl_popup, $xl_popup );
-
-        add_filter( 'image_size_names_choose', array( $this, 'image_size_names_choose' ) );
-    }
-
-    /**
-     * Custom image sizes
-     *
-     * @param array $sizes - registered image sizes.
-     *
-     * @return array
-     */
-    public function image_size_names_choose( $sizes ) {
-        return array_merge(
-            $sizes,
-            array(
-                'vp_sm' => esc_html__( 'Small (VP)', 'visual-portfolio' ),
-                'vp_md' => esc_html__( 'Medium (VP)', 'visual-portfolio' ),
-                'vp_lg' => esc_html__( 'Large (VP)', 'visual-portfolio' ),
-                'vp_xl' => esc_html__( 'Extra Large (VP)', 'visual-portfolio' ),
-            )
-        );
-    }
-
-    /**
      * Include dependencies
      */
     private function include_dependencies() {
+        // Deprecations run before all features.
+        require_once $this->plugin_path . 'classes/class-deprecated.php';
+
+        require_once $this->plugin_path . 'gutenberg/utils/control-condition-check/index.php';
+        require_once $this->plugin_path . 'gutenberg/utils/control-get-value/index.php';
+        require_once $this->plugin_path . 'gutenberg/utils/controls-dynamic-css/index.php';
+        require_once $this->plugin_path . 'classes/class-templates.php';
+        require_once $this->plugin_path . 'classes/class-parse-blocks.php';
         require_once $this->plugin_path . 'classes/class-assets.php';
-        require_once $this->plugin_path . 'classes/class-extend.php';
-        require_once $this->plugin_path . 'classes/class-images.php';
+        require_once $this->plugin_path . 'classes/class-breakpoints.php';
+
+        // this settings class order is required.
         require_once $this->plugin_path . 'classes/class-settings.php';
+        require_once $this->plugin_path . 'classes/class-images.php';
         require_once $this->plugin_path . 'classes/class-rest.php';
         require_once $this->plugin_path . 'classes/class-get-portfolio.php';
+        require_once $this->plugin_path . 'classes/class-gutenberg.php';
+        require_once $this->plugin_path . 'classes/class-gutenberg-saved.php';
         require_once $this->plugin_path . 'classes/class-shortcode.php';
         require_once $this->plugin_path . 'classes/class-preview.php';
+        require_once $this->plugin_path . 'classes/class-custom-post-type.php';
+        require_once $this->plugin_path . 'classes/class-custom-post-meta.php';
         require_once $this->plugin_path . 'classes/class-admin.php';
         require_once $this->plugin_path . 'classes/class-controls.php';
-        require_once $this->plugin_path . 'classes/class-tinymce.php';
-        require_once $this->plugin_path . 'classes/class-vc.php';
-        require_once $this->plugin_path . 'classes/class-elementor.php';
         require_once $this->plugin_path . 'classes/class-supported-themes.php';
+
+        // 3rd code integration.
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-a3-lazy-load.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-elementor.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-ewww-image-optimizer.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-imagify.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-lazy-loading-responsive-images.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-tinymce.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-vc.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-wpml.php';
+        require_once $this->plugin_path . 'classes/3rd/themes/class-avada.php';
+
+        // Migration run after all features.
         require_once $this->plugin_path . 'classes/class-migration.php';
     }
 
@@ -221,48 +167,18 @@ class Visual_Portfolio {
      * @param array  $args args for template.
      */
     public function include_template( $template_name, $args = array() ) {
-        if ( ! empty( $args ) && is_array( $args ) ) {
-	        // phpcs:ignore
-            extract( $args );
-        }
-
-        // template in theme folder.
-        $template = locate_template( array( '/visual-portfolio/' . $template_name . '.php' ) );
-
-        // default template.
-        if ( ! $template ) {
-            $template = $this->plugin_path . 'templates/' . $template_name . '.php';
-        }
-
-        // Allow 3rd party plugin filter template file from their plugin.
-        $template = apply_filters( 'vpf_include_template', $template, $template_name, $args );
-
-        if ( file_exists( $template ) ) {
-            include $template;
-        }
+        Visual_Portfolio_Templates::include_template( $template_name, $args );
     }
 
     /**
      * Find css template file
      *
      * @param string $template_name file name.
+     *
      * @return string
      */
     public function find_template_styles( $template_name ) {
-        $template = '';
-
-        if ( file_exists( get_stylesheet_directory() . '/visual-portfolio/' . $template_name . '.css' ) ) {
-            // Child Theme (or just theme).
-            $template = trailingslashit( get_stylesheet_directory_uri() ) . 'visual-portfolio/' . $template_name . '.css';
-        } elseif ( file_exists( get_template_directory() . '/visual-portfolio/' . $template_name . '.css' ) ) {
-            // Parent Theme (when parent exists).
-            $template = trailingslashit( get_template_directory_uri() ) . 'visual-portfolio/' . $template_name . '.css';
-        } elseif ( file_exists( $this->plugin_path . 'templates/' . $template_name . '.css' ) ) {
-            // Default file in plugin folder.
-            $template = $this->plugin_url . 'templates/' . $template_name . '.css';
-        }
-
-        return $template;
+        return Visual_Portfolio_Templates::find_template_styles( $template_name );
     }
 
     /**
@@ -275,19 +191,7 @@ class Visual_Portfolio {
      * @param string           $media media string.
      */
     public function include_template_style( $handle, $template_name, $deps = array(), $ver = false, $media = 'all' ) {
-        $template = $this->find_template_styles( $template_name );
-
-        // maybe find minified style.
-        if ( ! $template ) {
-            $template = $this->find_template_styles( $template_name . '.min' );
-        }
-
-        // Allow 3rd party plugin filter template file from their plugin.
-        $template = apply_filters( 'vpf_include_template_style', $template, $template_name, $deps, $ver, $media );
-
-        if ( $template ) {
-            wp_enqueue_style( $handle, $template, $deps, $ver, $media );
-        }
+        Visual_Portfolio_Templates::include_template_style( $handle, $template_name, $deps, $ver, $media );
     }
 
     /**
@@ -341,7 +245,7 @@ class Visual_Portfolio {
             }
 
             // Convert url to hostname, eg: "youtube" instead of "https://youtube.com/".
-            $data['provider-name'] = pathinfo( str_replace( array( 'www.' ), '', parse_url( $url, PHP_URL_HOST ) ), PATHINFO_FILENAME );
+            $data['provider-name'] = pathinfo( str_replace( array( 'www.' ), '', wp_parse_url( $url, PHP_URL_HOST ) ), PATHINFO_FILENAME );
 
             // save cache.
             set_transient( $cache_name, $data, DAY_IN_SECONDS );

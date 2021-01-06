@@ -4,19 +4,32 @@
  *
  * @var $args
  * @var $opts
+ *
  * @package visual-portfolio
  */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-// phpcs:ignore
-$show_meta = $opts['show_title'] && $args['title'] ||
+$inline_meta = $opts['show_author'] && $args['author'] ||
     $opts['show_date'] ||
+    $opts['show_comments_count'] && '' !== $args['comments_count'] ||
+    $opts['show_views_count'] && $args['views_count'] ||
+    $opts['show_reading_time'] && $args['reading_time'];
+
+$show_meta = $inline_meta ||
+    $opts['show_title'] && $args['title'] ||
     $opts['show_excerpt'] && $args['excerpt'] ||
-    $opts['show_read_more'] && $opts['read_more_label'] ||
     $opts['show_categories'] && $args['categories'] && ! empty( $args['categories'] );
+
+$templates_data = array(
+    'args'        => $args,
+    'opts'        => $opts,
+    'allow_links' => true,
+);
 
 ?>
 
@@ -24,87 +37,20 @@ $show_meta = $opts['show_title'] && $args['title'] ||
     <?php if ( $show_meta ) : ?>
         <div class="vp-portfolio__item-meta">
             <?php
+            // Categories.
+            visual_portfolio()->include_template( 'items-list/item-parts/meta-categories', $templates_data );
 
-            // Show Title.
-            if ( $opts['show_title'] && $args['title'] ) {
-                ?>
-                <h2 class="vp-portfolio__item-meta-title">
-                    <?php
-                    if ( $args['url'] ) {
-                        ?>
-                        <a href="<?php echo esc_url( $args['url'] ); ?>"
-                            <?php
-                            if ( isset( $args['url_target'] ) && $args['url_target'] ) :
-                                ?>
-                                target="<?php echo esc_attr( $args['url_target'] ); ?>"
-                                <?php
-                            endif;
-                            ?>
-                        >
-                            <?php echo esc_html( $args['title'] ); ?>
-                        </a>
-                        <?php
-                    } else {
-                        echo esc_html( $args['title'] );
-                    }
-                    ?>
-                </h2>
-                <?php
-            }
+            // Title.
+            visual_portfolio()->include_template( 'items-list/item-parts/title', $templates_data );
 
-            // Show Date.
-            if ( $opts['show_date'] ) {
-                ?>
-                <div class="vp-portfolio__item-meta-date">
-                    <?php echo esc_html( $args['published'] ); ?>
-                </div>
-                <?php
-            }
+            // Inline Meta.
+            visual_portfolio()->include_template( 'items-list/item-parts/inline-meta', $templates_data );
 
-            // Show Excerpt.
-            if ( $opts['show_excerpt'] && $args['excerpt'] ) {
-                ?>
-                <div class="vp-portfolio__item-meta-excerpt">
-                    <?php echo esc_html( $args['excerpt'] ); ?>
-                </div>
-                <?php
-            }
+            // Excerpt.
+            visual_portfolio()->include_template( 'items-list/item-parts/excerpt', $templates_data );
 
-            // Show Read More.
-            if ( $opts['show_read_more'] && $opts['read_more_label'] ) {
-                ?>
-                <a class="vp-portfolio__item-meta-read-more" href="<?php echo esc_url( $opts['read_more_url'] ); ?>">
-                    <?php echo esc_html( $opts['read_more_label'] ); ?>
-                </a>
-                <?php
-            }
-
-            // Show Categories.
-            if ( $opts['show_categories'] && $args['categories'] && ! empty( $args['categories'] ) ) {
-                ?>
-                <ul class="vp-portfolio__item-meta-categories">
-                    <?php
-                    // phpcs:ignore
-                    $count = $opts['categories_count'];
-
-                    // phpcs:ignore
-                    foreach ( $args['categories'] as $category ) {
-                        if ( ! $count ) {
-                            break;
-                        }
-                        ?>
-                        <li class="vp-portfolio__item-meta-category">
-                            <a href="<?php echo esc_html( $category['url'] ); ?>">
-                                <?php echo esc_html( $category['label'] ); ?>
-                            </a>
-                        </li>
-                        <?php
-                        $count--;
-                    }
-                    ?>
-                </ul>
-                <?php
-            }
+            // Read More.
+            visual_portfolio()->include_template( 'items-list/item-parts/read-more', $templates_data );
             ?>
         </div>
     <?php endif; ?>

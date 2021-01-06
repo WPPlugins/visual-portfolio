@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * based on weDevs Settings API
  *
  * ADDED PR: https://github.com/tareq1988/wordpress-settings-api-class/pull/47
+ * ADDED: enqueue scripts manually, without `admin_enqueue_scripts` action.
  *
  * @author Tareq Hasan <tareq@weDevs.com>
  * @link https://tareq.co Tareq Hasan
@@ -33,7 +34,7 @@ class Visual_Portfolio_Settings_API {
      * Visual_Portfolio_Settings_API constructor.
      */
     public function __construct() {
-        add_action( 'admin_enqueue_scripts', array( $this, 'admin_enqueue_scripts' ) );
+        // add_action( 'admin_enqueue_scripts', array( $this, 'admin_enqueue_scripts' ) );
     }
 
     /**
@@ -82,10 +83,11 @@ class Visual_Portfolio_Settings_API {
 
     function add_field( $section, $field ) {
         $defaults = array(
-            'name'  => '',
-            'label' => '',
-            'desc'  => '',
-            'type'  => 'text',
+            'name'   => '',
+            'label'  => '',
+            'desc'   => '',
+            'type'   => 'text',
+            'is_pro' => false,
         );
 
         $arg = wp_parse_args( $field, $defaults );
@@ -129,10 +131,17 @@ class Visual_Portfolio_Settings_API {
                 $type = isset( $option['type'] ) ? $option['type'] : 'text';
                 $label = isset( $option['label'] ) ? $option['label'] : '';
                 $callback = isset( $option['callback'] ) ? $option['callback'] : array( $this, 'callback_' . $type );
+                $class_name = isset( $option['class'] ) ? $option['class'] : $name;
+                $is_pro = isset( $option['is_pro'] ) ? $option['is_pro'] : false;
+
+                if ( $is_pro ) {
+                    $class_name .= ' vpf-settings-control-pro';
+                    $label .= '<span class="vpf-settings-control-pro-label">?<span>' . esc_html__( 'This feature available in PRO plugin only', 'visual-portfolio' ) . '</span></span>';
+                }
 
                 $args = array(
                     'id'                => $name,
-                    'class'             => isset( $option['class'] ) ? $option['class'] : $name,
+                    'class'             => $class_name,
                     'label_for'         => "{$section}[{$name}]",
                     'desc'              => isset( $option['desc'] ) ? $option['desc'] : '',
                     'name'              => $label,
@@ -146,6 +155,7 @@ class Visual_Portfolio_Settings_API {
                     'min'               => isset( $option['min'] ) ? $option['min'] : '',
                     'max'               => isset( $option['max'] ) ? $option['max'] : '',
                     'step'              => isset( $option['step'] ) ? $option['step'] : '',
+                    'is_pro'            => isset( $option['is_pro'] ) ? $option['is_pro'] : false,
                 );
 
                 add_settings_field( "{$section}[{$name}]", $label, $callback, $section, $section, $args );
@@ -233,7 +243,7 @@ class Visual_Portfolio_Settings_API {
         $html  .= sprintf( '<label for="wpuf-%1$s[%2$s]">', $args['section'], $args['id'] );
         $html  .= sprintf( '<input type="hidden" name="%1$s[%2$s]" value="off" />', $args['section'], $args['id'] );
         $html  .= sprintf( '<input type="checkbox" class="checkbox" id="wpuf-%1$s[%2$s]" name="%1$s[%2$s]" value="on" %3$s />', $args['section'], $args['id'], checked( $value, 'on', false ) );
-        $html  .= sprintf( '%1$s</label>', $args['desc'] );
+        $html  .= sprintf( '<span class="description">%1$s</span></label>', $args['desc'] );
         $html  .= '</fieldset>';
 
         echo $html;
@@ -253,7 +263,7 @@ class Visual_Portfolio_Settings_API {
             $checked = isset( $value[ $key ] ) ? $value[ $key ] : '0';
             $html    .= sprintf( '<label for="wpuf-%1$s[%2$s][%3$s]">', $args['section'], $args['id'], $key );
             $html    .= sprintf( '<input type="checkbox" class="checkbox" id="wpuf-%1$s[%2$s][%3$s]" name="%1$s[%2$s][%3$s]" value="%3$s" %4$s />', $args['section'], $args['id'], $key, checked( $checked, $key, false ) );
-            $html    .= sprintf( '%1$s</label><br>', $label );
+            $html    .= sprintf( '<span class="description">%1$s</span></label><br>', $label );
         }
 
         $html .= $this->get_field_description( $args );
@@ -275,7 +285,7 @@ class Visual_Portfolio_Settings_API {
         foreach ( $args['options'] as $key => $label ) {
             $html .= sprintf( '<label for="wpuf-%1$s[%2$s][%3$s]">', $args['section'], $args['id'], $key );
             $html .= sprintf( '<input type="radio" class="radio" id="wpuf-%1$s[%2$s][%3$s]" name="%1$s[%2$s]" value="%3$s" %4$s />', $args['section'], $args['id'], $key, checked( $value, $key, false ) );
-            $html .= sprintf( '%1$s</label><br>', $label );
+            $html .= sprintf( '<span class="description">%1$s</span></label><br>', $label );
         }
 
         $html .= $this->get_field_description( $args );
@@ -390,15 +400,15 @@ class Visual_Portfolio_Settings_API {
         $value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
         $size = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
         $id = $args['section'] . '[' . $args['id'] . ']';
-        $label = isset( $args['options']['button_label'] ) ?
-                            $args['options']['button_label'] :
-                            __( 'Choose Image' );
+        $label = isset( $args['options']['button_label'] ) ? $args['options']['button_label'] : __( 'Choose Image' );
+        $label_remove = isset( $args['options']['button_remove_label'] ) ? $args['options']['button_remove_label'] : __( 'Remove Image' );
         $img = wp_get_attachment_image_src( $value );
         $img_url = $img ? $img[0] : '';
 
         $html  = sprintf( '<input type="hidden" class="%1$s-text wpsa-image-id" id="%2$s" name="%2$s" value="%3$s"/>', $size, $id, $value );
         $html .= '<p class="wpsa-image-preview"><img src="' . $img_url . '" /></p>';
-        $html .= '<input type="button" class="button wpsa-image-browse" value="' . $label . '" />';
+        $html .= '<input type="button" class="button button-primary wpsa-image-browse" value="' . $label . '" />';
+        $html .= '<input type="button" class="button button-link wpsa-image-remove" value="' . $label_remove . '" />';
         $html .= $this->get_field_description( $args );
 
         echo $html;
@@ -410,7 +420,6 @@ class Visual_Portfolio_Settings_API {
      * @param array $args settings field args
      */
     function callback_password( $args ) {
-
         $value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
         $size  = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
 
@@ -586,7 +595,7 @@ class Visual_Portfolio_Settings_API {
     function script() {
         ?>
         <script>
-            jQuery(document).ready(function($) {
+            jQuery(function($) {
                 //Initiate Color Picker
                 $('.wp-color-picker-field').wpColorPicker();
 
@@ -642,35 +651,35 @@ class Visual_Portfolio_Settings_API {
                 $('.wpsa-browse').on('click', function (event) {
                     event.preventDefault();
 
-                    var self = $(this);
+                    var $this = $(this);
 
                     // Create the media frame.
                     var file_frame = wp.media.frames.file_frame = wp.media({
-                        title: self.data('uploader_title'),
+                        title: $this.data('uploader_title'),
                         button: {
-                            text: self.data('uploader_button_text'),
+                            text: $this.data('uploader_button_text'),
                         },
                         multiple: false
                     });
 
                     file_frame.on('select', function () {
                         attachment = file_frame.state().get('selection').first().toJSON();
-                        self.prev('.wpsa-url').val(attachment.url).change();
+                        $this.prev('.wpsa-url').val(attachment.url).change();
                     });
 
                     // Finally, open the modal
                     file_frame.open();
                 });
 
-                $('.wpsa-image-browse').on('click', function (event) {
+                $('.wpsa-image-browse').on('click', function(event) {
                     event.preventDefault();
-                    var self = $(this);
+                    var $this = $(this);
 
                     // Create the media frame.
                     var file_frame = wp.media.frames.file_frame = wp.media({
-                        title: self.data('uploader_title'),
+                        title: $this.data('uploader_title'),
                         button: {
-                            text: self.data('uploader_button_text'),
+                            text: $this.data('uploader_button_text'),
                         },
                         multiple: false,
                         library: { type: 'image' }
@@ -679,35 +688,40 @@ class Visual_Portfolio_Settings_API {
                     .on('select', function () {
                         attachment = file_frame.state().get('selection').first().toJSON();
                         var url;
-                        if (attachment.sizes && attachment.sizes.thumbnail)
-                                url = attachment.sizes.thumbnail.url;
-                        else
+
+                        if (attachment.sizes && attachment.sizes.thumbnail) {
+                            url = attachment.sizes.thumbnail.url;
+                        } else {
                             url = attachment.url;
-                        self.parent().children('.wpsa-image-id').val(attachment.id).change();
-                        self.parent().children('.wpsa-image-preview').children('img').attr('src', url);
+                        }
+
+                        $this.siblings('.wpsa-image-id').val(attachment.id).change();
+                        $this.siblings('.wpsa-image-preview').children('img').attr('src', url);
+                        $this.siblings('.wpsa-image-remove').css('display', 'inline-block');
                     })
 
                     // Finally, open the modal
                     .open();
                 });
+
+                $('.wpsa-image-remove').each(function() {
+                    var $this = $(this);
+
+                    if ( $this.siblings('.wpsa-image-id').val() ) {
+                        $this.css('display', 'inline-block');
+                    }
+                });
+
+                $('.wpsa-image-remove').on('click', function(event) {
+                    event.preventDefault();
+                    var $this = $(this);
+
+                    $this.siblings('.wpsa-image-id').val('').change();
+                    $this.siblings('.wpsa-image-preview').children('img').attr('src', '');
+                    $this.css('display', '');
+                });
             });
         </script>
         <?php
-        $this->_style_fix();
     }
-
-    function _style_fix() {
-        global $wp_version;
-
-        if ( version_compare( $wp_version, '3.8', '<=' ) ) :
-            ?>
-            <style type="text/css">
-                /** WordPress 3.8 Fix **/
-                .form-table th { padding: 20px 10px; }
-                #wpbody-content .metabox-holder { padding-top: 5px; }
-            </style>
-            <?php
-        endif;
-    }
-
 }

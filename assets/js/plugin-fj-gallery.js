@@ -18,11 +18,15 @@ $( document ).on( 'extendClass.vpf', ( event, VP ) => {
     VP.prototype.initFjGallery = function( options = false, additional = null ) {
         const self = this;
 
-        if ( self.$items_wrap.fjGallery && self.options.layout === 'justified' ) {
-            const initOptions = options !== false ? options : {
-                gutter: parseFloat( self.options.itemsGap ) || 0,
+        if ( self.$items_wrap.fjGallery && 'justified' === self.options.layout ) {
+            const initOptions = false !== options ? options : {
+                gutter: {
+                    horizontal: parseFloat( self.options.itemsGap ) || 0,
+                    vertical: '' !== self.options.itemsGapVertical ? ( parseFloat( self.options.itemsGapVertical ) || 0 ) : ( parseFloat( self.options.itemsGap ) || 0 ),
+                },
                 rowHeight: parseFloat( self.options.justifiedRowHeight ) || 200,
                 rowHeightTolerance: parseFloat( self.options.justifiedRowHeightTolerance ) || 0,
+                calculateItemsHeight: true,
                 itemSelector: '.vp-portfolio__item-wrap',
                 imageSelector: '.vp-portfolio__item-img img',
             };
