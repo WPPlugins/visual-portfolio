@@ -18,7 +18,7 @@ class Visual_Portfolio_Migrations {
      *
      * @var string
      */
-    protected $version = '2.10.5';
+    protected $version = '2.15.6';
 
     /**
      * Initial version.
@@ -65,6 +65,10 @@ class Visual_Portfolio_Migrations {
     public function get_migrations() {
         return array(
             array(
+                'version' => '2.15.0',
+                'cb'      => array( $this, 'v_2_15_0' ),
+            ),
+            array(
                 'version' => '2.10.0',
                 'cb'      => array( $this, 'v_2_10_0' ),
             ),
@@ -77,6 +81,41 @@ class Visual_Portfolio_Migrations {
                 'cb'      => array( $this, 'v_1_11_0' ),
             ),
         );
+    }
+
+    /**
+     * Check the old portfolio slug option and create a page with archive page based on it.
+     */
+    public function v_2_15_0() {
+        // Backward compatible with old slug option.
+        $settings_section = 'vp_general';
+        $option_name      = 'portfolio_slug';
+        $options          = get_option( $settings_section );
+
+        if ( isset( $options[ $option_name ] ) ) {
+            $custom_slug = $options[ $option_name ];
+            $archive_id  = get_option( '_vp_add_archive_page' );
+
+            if ( $archive_id ) {
+                // Update archive slug on page.
+                wp_update_post(
+                    array(
+                        'ID'        => $archive_id,
+                        'post_name' => wp_slash( $custom_slug ),
+                    )
+                );
+
+                // Rewrite flush rules.
+                visual_portfolio()->defer_flush_rewrite_rules();
+            } else {
+                // Create archive page.
+                Visual_Portfolio_Archive_Mapping::create_archive_page( $custom_slug );
+            }
+
+            // Delete old option.
+            unset( $options[ $option_name ] );
+            update_option( $settings_section, $options );
+        }
     }
 
     /**
@@ -109,7 +148,6 @@ class Visual_Portfolio_Migrations {
             array(
                 'post_type'      => 'vp_lists',
                 'posts_per_page' => -1,
-                'showposts'      => -1,
                 'paged'          => -1,
             )
         );
@@ -197,7 +235,6 @@ class Visual_Portfolio_Migrations {
             array(
                 'post_type'      => 'vp_lists',
                 'posts_per_page' => -1,
-                'showposts'      => -1,
                 'paged'          => -1,
             )
         );

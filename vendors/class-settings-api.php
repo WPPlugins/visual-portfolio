@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * ADDED PR: https://github.com/tareq1988/wordpress-settings-api-class/pull/47
  * ADDED: enqueue scripts manually, without `admin_enqueue_scripts` action.
+ * ADDED: new controls such as toggle and number slider.
  *
  * @author Tareq Hasan <tareq@weDevs.com>
  * @link https://tareq.co Tareq Hasan
@@ -40,12 +41,16 @@ class Visual_Portfolio_Settings_API {
     /**
      * Enqueue scripts and styles
      */
-    function admin_enqueue_scripts() {
+    public function admin_enqueue_scripts() {
         wp_enqueue_style( 'wp-color-picker' );
 
         wp_enqueue_media();
         wp_enqueue_script( 'wp-color-picker' );
         wp_enqueue_script( 'jquery' );
+        wp_enqueue_script( 'conditionize', visual_portfolio()->plugin_url . 'assets/vendor/conditionize/conditionize.min.js', array( 'jquery' ), '1.0.5' );
+
+        wp_enqueue_style( 'select2', visual_portfolio()->plugin_url . 'assets/vendor/select2/select2.min.css', array(), '4.0.13' );
+        wp_enqueue_script( 'select2', visual_portfolio()->plugin_url . 'assets/vendor/select2/select2.min.js', array( 'jquery' ), '4.0.13' );
     }
 
     /**
@@ -53,7 +58,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $sections setting sections array
      */
-    function set_sections( $sections ) {
+    public function set_sections( $sections ) {
         $this->settings_sections = $sections;
 
         return $this;
@@ -64,7 +69,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $section
      */
-    function add_section( $section ) {
+    public function add_section( $section ) {
         $this->settings_sections[] = $section;
 
         return $this;
@@ -75,13 +80,13 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $fields settings fields array
      */
-    function set_fields( $fields ) {
+    public function set_fields( $fields ) {
         $this->settings_fields = $fields;
 
         return $this;
     }
 
-    function add_field( $section, $field ) {
+    public function add_field( $section, $field ) {
         $defaults = array(
             'name'   => '',
             'label'  => '',
@@ -104,7 +109,7 @@ class Visual_Portfolio_Settings_API {
      * This function gets the initiated settings sections and fields. Then
      * registers them to WordPress and ready for use.
      */
-    function admin_init() {
+    public function admin_init() {
         // register settings sections
         foreach ( $this->settings_sections as $section ) {
             if ( false == get_option( $section['id'] ) ) {
@@ -136,7 +141,7 @@ class Visual_Portfolio_Settings_API {
 
                 if ( $is_pro ) {
                     $class_name .= ' vpf-settings-control-pro';
-                    $label .= '<span class="vpf-settings-control-pro-label">?<span>' . esc_html__( 'This feature available in PRO plugin only', 'visual-portfolio' ) . '</span></span>';
+                    $label .= '<a class="vpf-settings-control-pro-label" target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/pro/?utm_source=plugin&utm_medium=settings_page&utm_campaign=' . esc_attr( $name ) . '&utm_content=2.15.6">?<span>' . esc_html__( 'This feature is available in the Pro plugin only.', 'visual-portfolio' ) . '</span></a>';
                 }
 
                 $args = array(
@@ -156,6 +161,8 @@ class Visual_Portfolio_Settings_API {
                     'max'               => isset( $option['max'] ) ? $option['max'] : '',
                     'step'              => isset( $option['step'] ) ? $option['step'] : '',
                     'is_pro'            => isset( $option['is_pro'] ) ? $option['is_pro'] : false,
+                    'condition'         => isset( $option['condition'] ) ? $option['condition'] : null,
+                    'conditionize'      => isset( $option['condition'] ) ? $this->convert_arguments_to_conditionize_string( $option['condition'] ) : '',
                 );
 
                 add_settings_field( "{$section}[{$name}]", $label, $callback, $section, $section, $args );
@@ -188,7 +195,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_text( $args ) {
+    public function callback_text( $args ) {
 
         $value       = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
         $size        = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
@@ -206,7 +213,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_url( $args ) {
+    public function callback_url( $args ) {
         $this->callback_text( $args );
     }
 
@@ -215,7 +222,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_number( $args ) {
+    public function callback_number( $args ) {
         $value       = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
         $size        = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
         $type        = isset( $args['type'] ) ? $args['type'] : 'number';
@@ -235,7 +242,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_checkbox( $args ) {
+    public function callback_checkbox( $args ) {
 
         $value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
 
@@ -254,7 +261,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_multicheck( $args ) {
+    public function callback_multicheck( $args ) {
 
         $value = $this->get_option( $args['id'], $args['section'], $args['std'] );
         $html  = '<fieldset>';
@@ -277,7 +284,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_radio( $args ) {
+    public function callback_radio( $args ) {
 
         $value = $this->get_option( $args['id'], $args['section'], $args['std'] );
         $html  = '<fieldset>';
@@ -299,11 +306,11 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_select( $args ) {
+    public function callback_select( $args ) {
 
         $value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
-        $size  = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
-        $html  = sprintf( '<select class="%1$s" name="%2$s[%3$s]" id="%2$s[%3$s]">', $size, $args['section'], $args['id'] );
+        $classes  = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
+        $html  = sprintf( '<select class="%1$s" name="%2$s[%3$s]" id="%2$s[%3$s]">', $classes, $args['section'], $args['id'] );
 
         foreach ( $args['options'] as $key => $label ) {
             $html .= sprintf( '<option value="%s"%s>%s</option>', $key, selected( $value, $key, false ), $label );
@@ -320,7 +327,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_textarea( $args ) {
+    public function callback_textarea( $args ) {
 
         $value       = esc_textarea( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
         $size        = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
@@ -338,7 +345,17 @@ class Visual_Portfolio_Settings_API {
      * @param array $args settings field args
      * @return string
      */
-    function callback_html( $args ) {
+    public function callback_html( $args ) {
+        echo $this->get_field_description( $args );
+    }
+
+    /**
+     * Displays the section title for a settings field
+     *
+     * @param array $args settings field args
+     * @return string
+     */
+    public function callback_section_title( $args ) {
         echo $this->get_field_description( $args );
     }
 
@@ -347,7 +364,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_wysiwyg( $args ) {
+    public function callback_wysiwyg( $args ) {
 
         $value = $this->get_option( $args['id'], $args['section'], $args['std'] );
         $size  = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : '500px';
@@ -376,7 +393,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_file( $args ) {
+    public function callback_file( $args ) {
 
         $value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
         $size  = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
@@ -395,14 +412,14 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_image( $args ) {
+    public function callback_image( $args ) {
 
         $value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
         $size = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
         $id = $args['section'] . '[' . $args['id'] . ']';
         $label = isset( $args['options']['button_label'] ) ? $args['options']['button_label'] : __( 'Choose Image' );
         $label_remove = isset( $args['options']['button_remove_label'] ) ? $args['options']['button_remove_label'] : __( 'Remove Image' );
-        $img = wp_get_attachment_image_src( $value );
+        $img = wp_get_attachment_image_src( $value, $args['size'] ? $args['size'] : 'thumbnail' );
         $img_url = $img ? $img[0] : '';
 
         $html  = sprintf( '<input type="hidden" class="%1$s-text wpsa-image-id" id="%2$s" name="%2$s" value="%3$s"/>', $size, $id, $value );
@@ -419,7 +436,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_password( $args ) {
+    public function callback_password( $args ) {
         $value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
         $size  = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
 
@@ -434,7 +451,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_color( $args ) {
+    public function callback_color( $args ) {
 
         $value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
         $size  = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
@@ -451,7 +468,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @param array $args settings field args
      */
-    function callback_pages( $args ) {
+    public function callback_pages( $args ) {
 
         $dropdown_args = array(
             'selected' => esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) ),
@@ -464,11 +481,94 @@ class Visual_Portfolio_Settings_API {
     }
 
     /**
+     * Displays a toggle field for a settings field
+     *
+     * @param array $args settings field args.
+     */
+    public function callback_toggle( $args ) {
+        $value = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
+
+        $html = sprintf( '<label for="wpuf-%1$s[%2$s]" class="vp-toggle-field">', $args['section'], $args['id'] );
+        $html .= sprintf( '<input type="hidden" name="%1$s[%2$s]" value="off" />', esc_attr( $args['section'] ), esc_attr( $args['id'] ) );
+        $html .= sprintf( '<input type="checkbox" id="wpuf-%1$s[%2$s]" name="%1$s[%2$s]" value="on" %3$s/>', esc_attr( $args['section'] ), esc_attr( $args['id'] ), checked( $value, 'on', false ) );
+        $html  .= sprintf( '<span class="vp-toggle-field-slider-round"></span><span class="description">%1$s</span></label>', $args['desc'] );
+
+        echo $html;
+    }
+
+    /**
+     * Displays a range field for a settings field
+     *
+     * @param array $args settings field args.
+     */
+    public function callback_range( $args ) {
+
+        $value       = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
+        $size        = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
+        $type        = isset( $args['type'] ) ? $args['type'] : 'range';
+        $placeholder = empty( $args['placeholder'] ) ? '' : ' placeholder="' . $args['placeholder'] . '"';
+        $min         = empty( $args['min'] ) ? '' : ' min="' . $args['min'] . '"';
+        $max         = empty( $args['max'] ) ? '' : ' max="' . $args['max'] . '"';
+        $step        = empty( $args['max'] ) ? '' : ' step="' . $args['step'] . '"';
+        ?>
+        <?php
+            echo sprintf(
+                '<input type="%1$s" class="%2$s-range vp-range-field" id="%3$s[%4$s]" name="%3$s[%4$s]" value="%5$s"%6$s%7$s%8$s%9$s/>',
+                esc_attr( $type ),
+                esc_attr( $size ),
+                esc_attr( $args['section'] ),
+                esc_attr( $args['id'] ),
+                esc_attr( $value ),
+                esc_attr( $placeholder ),
+                esc_attr( $min ),
+                esc_attr( $max ),
+                esc_attr( $step )
+            );
+            echo sprintf(
+                '<input type="number" class="number-range vp-range-number-field" name="%1$s[%2$s]" value="%3$s"%4$s%5$s%6$s%7$s/>',
+                esc_attr( $args['section'] ),
+                esc_attr( $args['id'] ),
+                esc_attr( $value ),
+                esc_attr( $placeholder ),
+                esc_attr( $min ),
+                esc_attr( $max ),
+                esc_attr( $step )
+            );
+            echo wp_kses_post( $this->get_field_description( $args ) );
+        ?>
+        <?php
+    }
+
+    /**
+     * Displays a hidden field for a settings field
+     *
+     * @param array $args settings field args.
+     */
+    public function callback_hidden( $args ) {
+
+        $value       = esc_attr( $this->get_option( $args['id'], $args['section'], $args['std'] ) );
+        $size        = isset( $args['size'] ) && ! is_null( $args['size'] ) ? $args['size'] : 'regular';
+        $type        = isset( $args['type'] ) ? $args['type'] : 'hidden';
+        $placeholder = empty( $args['placeholder'] ) ? '' : ' placeholder="' . $args['placeholder'] . '"';
+
+        echo sprintf(
+            '<input type="%1$s" class="%2$s-text" id="%3$s[%4$s]" name="%3$s[%4$s]" value="%5$s"%6$s/>',
+            esc_attr( $type ),
+            esc_attr( $size ),
+            esc_attr( $args['section'] ),
+            esc_attr( $args['id'] ),
+            esc_attr( $value ),
+            esc_attr( $placeholder )
+        );
+        echo wp_kses_post( $this->get_field_description( $args ) );
+    }
+
+    /**
      * Sanitize callback for Settings API
      *
      * @return mixed
      */
-    function sanitize_options( $options ) {
+    public function sanitize_options( $options ) {
 
         if ( ! $options ) {
             return $options;
@@ -494,7 +594,7 @@ class Visual_Portfolio_Settings_API {
      *
      * @return mixed string or bool false
      */
-    function get_sanitize_callback( $slug = '' ) {
+    public function get_sanitize_callback( $slug = '' ) {
         if ( empty( $slug ) ) {
             return false;
         }
@@ -522,7 +622,7 @@ class Visual_Portfolio_Settings_API {
      * @param string $default default text if it's not found
      * @return string
      */
-    function get_option( $option, $section, $default = '' ) {
+    public function get_option( $option, $section, $default = '' ) {
 
         $options = get_option( $section );
 
@@ -538,7 +638,7 @@ class Visual_Portfolio_Settings_API {
      *
      * Shows all the settings section labels as tab
      */
-    function show_navigation() {
+    public function show_navigation() {
         $html = '<h2 class="nav-tab-wrapper">';
 
         $count = count( $this->settings_sections );
@@ -549,7 +649,7 @@ class Visual_Portfolio_Settings_API {
         }
 
         foreach ( $this->settings_sections as $tab ) {
-            $html .= sprintf( '<a href="#%1$s" class="nav-tab" id="%1$s-tab">%2$s</a>', $tab['id'], $tab['title'] );
+            $html .= sprintf( '<a href="#%1$s" class="nav-tab" id="%1$s-tab">%2$s%3$s</a>', $tab['id'], isset( $tab['icon'] ) ? $tab['icon'] : '', $tab['title'] );
         }
 
         $html .= '</h2>';
@@ -558,45 +658,18 @@ class Visual_Portfolio_Settings_API {
     }
 
     /**
-     * Show the section settings forms
-     *
-     * This function displays every sections in a different form
-     */
-    function show_forms() {
-        ?>
-        <div class="metabox-holder">
-            <?php foreach ( $this->settings_sections as $form ) { ?>
-                <div id="<?php echo $form['id']; ?>" class="group" style="display: none;">
-                    <form method="post" action="options.php">
-                        <?php
-                        do_action( 'wsa_form_top_' . $form['id'], $form );
-                        settings_fields( $form['id'] );
-                        do_settings_sections( $form['id'] );
-                        do_action( 'wsa_form_bottom_' . $form['id'], $form );
-                        if ( isset( $this->settings_fields[ $form['id'] ] ) ) :
-                            ?>
-                            <div style="padding-left: 10px">
-                                <?php submit_button(); ?>
-                            </div>
-                        <?php endif; ?>
-                    </form>
-                </div>
-            <?php } ?>
-        </div>
-        <?php
-        $this->script();
-    }
-
-    /**
      * Tabbable JavaScript codes & Initiate Color Picker
      *
      * This code uses localstorage for displaying active tabs
      */
-    function script() {
+    public function script() {
         ?>
         <script>
             jQuery(function($) {
-                //Initiate Color Picker
+                // Initiate Conditionize
+                $( '.metabox-holder' ).conditionize();
+
+                // Initiate Color Picker
                 $('.wp-color-picker-field').wpColorPicker();
 
                 // Switches option sections
@@ -698,6 +771,8 @@ class Visual_Portfolio_Settings_API {
                         $this.siblings('.wpsa-image-id').val(attachment.id).change();
                         $this.siblings('.wpsa-image-preview').children('img').attr('src', url);
                         $this.siblings('.wpsa-image-remove').css('display', 'inline-block');
+
+                        $this.trigger( 'wpsa-image-browse-selected', [ attachment, url ] );
                     })
 
                     // Finally, open the modal
@@ -719,9 +794,190 @@ class Visual_Portfolio_Settings_API {
                     $this.siblings('.wpsa-image-id').val('').change();
                     $this.siblings('.wpsa-image-preview').children('img').attr('src', '');
                     $this.css('display', '');
+
+                    $this.trigger( 'wpsa-image-removed' );
+                });
+
+                $( 'input.vp-range-field, input.vp-range-number-field' ).on( 'input change', function() {
+                    const name = $( this ).attr( 'name' );
+                    const min = parseInt( $( this ).attr( 'min' ).replace( /"/g, '' ), 10 );
+                    const max = parseInt( $( this ).attr( 'max' ).replace( /"/g, '' ), 10 );
+                    const val = parseInt( $( this ).val(), 10 );
+                    const inputs = $( `input[name="${ name }"]` );
+
+                    if ( max < val ) {
+                        $( this ).val( max );
+                    }
+                    if ( min > val || isNaN( val ) ) {
+                        $( this ).val( min );
+                    }
+
+                    if ( $( inputs[ 0 ] ).val() !== $( inputs[ 1 ] ).val() ) {
+                        inputs.val( $( this ).val() );
+                    }
                 });
             });
         </script>
         <?php
+    }
+
+    /**
+     * Show the section settings forms
+     *
+     * This function displays every sections in a different form
+     */
+    public function show_forms() {
+        ?>
+        <div class="metabox-holder">
+            <?php foreach ( $this->settings_sections as $form ) {
+                echo apply_filters( 'vp_settings_show_section_form', $this->get_form( $form ), $form );
+            } ?>
+        </div>
+        <?php
+        $this->script();
+    }
+
+        /**
+     * Prints out all settings sections added to a particular settings page
+     *
+     * Part of the Settings API. Use this in a settings page callback function
+     * to output all the sections and fields that were added to that $page with
+     * add_settings_section() and add_settings_field()
+     *
+     * @global array $wp_settings_sections Storage array of all settings sections added to admin pages.
+     * @global array $wp_settings_fields Storage array of settings fields and info about their pages/sections.
+     *
+     * @param string $page The slug name of the page whose settings sections you want to output.
+     */
+    public function do_settings_sections( $page ) {
+        global $wp_settings_sections, $wp_settings_fields;
+
+        if ( ! isset( $wp_settings_sections[ $page ] ) ) {
+            return;
+        }
+
+        foreach ( (array) $wp_settings_sections[ $page ] as $section ) {
+            if ( $section['callback'] ) {
+                call_user_func( $section['callback'], $section );
+            }
+
+            if ( ! isset( $wp_settings_fields ) || ! isset( $wp_settings_fields[ $page ] ) || ! isset( $wp_settings_fields[ $page ][ $section['id'] ] ) ) {
+                continue;
+            }
+            echo '<table class="form-table" role="presentation">';
+            $this->do_settings_fields( $page, $section['id'] );
+            echo '</table>';
+        }
+    }
+
+    /**
+     * Get the section settings form.
+     * This function return displays detailed section in a each of forms.
+     *
+     * @param array $form - Form item.
+     * @return string
+     */
+    public function get_form( $form ) {
+        ob_start();
+        ?>
+        <div id="<?php echo $form['id']; ?>" class="group" style="display: none;">
+            <form method="post" action="options.php">
+                <?php
+                do_action( 'wsa_form_top_' . $form['id'], $form );
+                settings_fields( $form['id'] );
+                $this->do_settings_sections( $form['id'] );
+                do_action( 'wsa_form_bottom_' . $form['id'], $form );
+                if ( isset( $this->settings_fields[ $form['id'] ] ) ) :
+                    ?>
+                    <div class="metabox-holder-footer">
+                        <?php submit_button(); ?>
+                    </div>
+                <?php endif; ?>
+            </form>
+        </div>
+        <?php
+        return ob_get_clean();
+    }
+
+    /**
+     * Print out the settings fields for a particular settings section.
+     *
+     * Part of the Settings API. Use this in a settings page to output
+     * a specific section. Should normally be called by do_settings_sections()
+     * rather than directly.
+     *
+     * @global array $wp_settings_fields Storage array of settings fields and their pages/sections.
+     *
+     * @param string $page Slug title of the admin page whose settings fields you want to show.
+     * @param string $section Slug title of the settings section whose fields you want to show.
+     */
+    public function do_settings_fields( $page, $section ) {
+        global $wp_settings_fields;
+
+        if ( ! isset( $wp_settings_fields[ $page ][ $section ] ) ) {
+            return;
+        }
+
+        foreach ( (array) $wp_settings_fields[ $page ][ $section ] as $field ) {
+            $class     = '';
+            $condition = '';
+            $style     = '';
+
+            if ( ! empty( $field['args']['class'] ) ) {
+                $class = $field['args']['class'];
+            }
+
+            if ( isset( $field['args']['type'] ) ) {
+                $class .= ' vpf-setting-type-' . $field['args']['type'];
+            }
+
+            if ( isset( $field['args']['conditionize'] ) && ! empty( $field['args']['conditionize'] ) ) {
+                $condition = ' data-cond="' . esc_attr( $field['args']['conditionize'] ) . '"';
+            }
+
+            if ( ! empty( $class ) ) {
+                $class = ' class="' . esc_attr( $class ) . '"';
+            }
+
+            echo "<tr{$class}{$condition}{$style}>";
+
+            if ( ! empty( $field['args']['label_for'] ) ) {
+                echo '<th scope="row"><label for="' . esc_attr( $field['args']['label_for'] ) . '">' . $field['title'] . '</label></th>';
+            } else {
+                echo '<th scope="row">' . $field['title'] . '</th>';
+            }
+
+            echo '<td>';
+            call_user_func( $field['callback'], $field['args'] );
+            echo '</td>';
+            echo '</tr>';
+        }
+    }
+
+    /**
+     * Convert condition arguments to Conditionize string.
+     *
+     * @param array $conditions - Array with Condition arguments.
+     * @return string
+     */
+    public function convert_arguments_to_conditionize_string( $conditions ) {
+        $data_condition = '';
+        if ( isset( $conditions ) && is_array( $conditions ) && ! empty( $conditions ) ) {
+            foreach ( $conditions as $key => $condition ) {
+                $condition['value'] = empty( $condition['value'] ) ? "''" : ( '' . $condition['value'] );
+
+                $data_condition .= $condition['control'];
+
+                if ( isset( $condition['operator'] ) && isset( $condition['value'] ) ) {
+                    $data_condition .= ' ' . $condition['operator'] . ' ' . $condition['value'];
+                }
+
+                if ( 1 < count( $conditions ) && ( count( $conditions ) - 1 ) !== $key ) {
+                    $data_condition .= ' && ';
+                }
+            }
+        }
+
+        return $data_condition;
     }
 }

@@ -36,10 +36,12 @@ class Visual_Portfolio_Custom_Post_Type {
 
         // show icon and shortcode columns in vp_lists table.
         add_filter( 'manage_vp_lists_posts_columns', array( $this, 'add_vp_lists_custom_columns' ) );
-        add_filter( 'manage_vp_lists_posts_custom_column', array( $this, 'manage_vp_lists_custom_columns' ), 10, 2 );
+        add_action( 'manage_vp_lists_posts_custom_column', array( $this, 'manage_vp_lists_custom_columns' ), 10, 2 );
+        add_action( 'restrict_manage_posts', array( $this, 'restrict_manage_posts_vp_lists' ) );
+        add_action( 'parse_query', array( $this, 'parse_query_vp_lists' ) );
 
         // change allowed blocks for vp_lists post type.
-        add_filter( 'allowed_block_types', array( $this, 'vp_lists_allowed_block_types' ), 10, 2 );
+        add_filter( 'allowed_block_types_all', array( $this, 'vp_lists_allowed_block_types_all' ), 10, 2 );
 
         // force enable Gutenberg editor in 'vp_lists' for Classic Editor plugin.
         add_action( 'classic_editor_enabled_editors_for_post_type', array( $this, 'vp_lists_classic_plugin_force_gutenberg' ), 150, 2 );
@@ -50,6 +52,7 @@ class Visual_Portfolio_Custom_Post_Type {
         add_filter( 'user_can_richedit', array( $this, 'vp_lists_user_can_richedit_force' ) );
 
         // highlight admin menu items.
+        add_action( 'admin_menu', array( $this, 'add_proofing_admin_menu' ), 10 );
         add_action( 'admin_menu', array( $this, 'admin_menu' ), 12 );
 
         // show admin menu dropdown with available portfolios on the current page.
@@ -60,7 +63,9 @@ class Visual_Portfolio_Custom_Post_Type {
      * Add custom post type
      */
     public function add_custom_post_type() {
-        $custom_slug = Visual_Portfolio_Settings::get_option( 'portfolio_slug', 'vp_general' );
+
+        $custom_slug = Visual_Portfolio_Archive_Mapping::get_portfolio_slug();
+        $permalinks  = Visual_Portfolio_Archive_Mapping::get_permalink_structure( true );
 
         // portfolio items post type.
         register_post_type(
@@ -69,7 +74,7 @@ class Visual_Portfolio_Custom_Post_Type {
                 'labels'             => array(
                     'name'               => _x( 'Portfolio Items', 'Post Type General Name', 'visual-portfolio' ),
                     'singular_name'      => _x( 'Portfolio Item', 'Post Type Singular Name', 'visual-portfolio' ),
-                    'menu_name'          => __( 'Visual Portfolio', 'visual-portfolio' ),
+                    'menu_name'          => visual_portfolio()->plugin_name,
                     'parent_item_colon'  => __( 'Parent Portfolio Item', 'visual-portfolio' ),
                     'all_items'          => __( 'Portfolio Items', 'visual-portfolio' ),
                     'view_item'          => __( 'View Portfolio Item', 'visual-portfolio' ),
@@ -83,7 +88,7 @@ class Visual_Portfolio_Custom_Post_Type {
                 ),
                 'public'             => true,
                 'publicly_queryable' => true,
-                'has_archive'        => false,
+                'has_archive'        => $custom_slug,
                 'show_ui'            => true,
 
                 // adding to custom menu manually.
@@ -98,7 +103,7 @@ class Visual_Portfolio_Custom_Post_Type {
                 'map_meta_cap'       => true,
                 'capability_type'    => 'portfolio',
                 'rewrite'            => array(
-                    'slug'       => $custom_slug,
+                    'slug'       => $permalinks['portfolio_base'],
                     'with_front' => false,
                 ),
                 'supports'           => array(
@@ -124,10 +129,10 @@ class Visual_Portfolio_Custom_Post_Type {
                     'menu_name' => esc_html__( 'Categories', 'visual-portfolio' ),
                 ),
                 'rewrite'            => array(
-                    'slug' => 'portfolio-category',
+                    'slug' => $permalinks['category_base'],
                 ),
                 'hierarchical'       => true,
-                'publicly_queryable' => false,
+                'publicly_queryable' => true,
                 'show_in_nav_menus'  => true,
                 'show_in_rest'       => true,
                 'show_admin_column'  => true,
@@ -144,10 +149,10 @@ class Visual_Portfolio_Custom_Post_Type {
                     'menu_name' => esc_html__( 'Tags', 'visual-portfolio' ),
                 ),
                 'rewrite'            => array(
-                    'slug' => 'portfolio-tag',
+                    'slug' => $permalinks['tag_base'],
                 ),
                 'hierarchical'       => false,
-                'publicly_queryable' => false,
+                'publicly_queryable' => true,
                 'show_in_nav_menus'  => true,
                 'show_in_rest'       => true,
                 'show_admin_column'  => true,
@@ -163,7 +168,7 @@ class Visual_Portfolio_Custom_Post_Type {
                 'labels'          => array(
                     'name'               => _x( 'Saved Layouts', 'Post Type General Name', 'visual-portfolio' ),
                     'singular_name'      => _x( 'Saved Layout', 'Post Type Singular Name', 'visual-portfolio' ),
-                    'menu_name'          => __( 'Visual Portfolio', 'visual-portfolio' ),
+                    'menu_name'          => visual_portfolio()->plugin_name,
                     'parent_item_colon'  => __( 'Parent Portfolio Item', 'visual-portfolio' ),
                     'all_items'          => __( 'Saved Layouts', 'visual-portfolio' ),
                     'view_item'          => __( 'View Saved Layout', 'visual-portfolio' ),
@@ -251,7 +256,7 @@ class Visual_Portfolio_Custom_Post_Type {
 
         global $wp_version;
 
-        $check_string = 'Plugin: 2.10.5 WP: ' . $wp_version;
+        $check_string = 'Plugin: 2.15.6 WP: ' . $wp_version;
 
         if ( get_option( 'visual_portfolio_updated_caps' ) === $check_string ) {
             return;
@@ -399,8 +404,15 @@ class Visual_Portfolio_Custom_Post_Type {
             </h2>
             <p>
                 <?php
-                // translators: %s - url to documentation.
-                echo wp_kses_post( sprintf( __( 'If you are using the Gutenberg page builder for your pages and posts, you should <strong>avoid using Saved Layouts</strong>. See here more info about <a href="%s" target="_blank">Visual Portfolio Blocks</a>.', 'visual-portfolio' ), 'https://visualportfolio.co/documentation/portfolio-blocks/' ) );
+                echo wp_kses_post(
+                    sprintf(
+                        // translators: %1$s - url to documentation.
+                        // translators: %2$s - plugin name.
+                        __( 'If you are using the Gutenberg page builder for your pages and posts, you should <strong>avoid using Saved Layouts</strong>. See here more info about <a href="%1$s" target="_blank">%2$s Blocks</a>.', 'visual-portfolio' ),
+                        'https://visualportfolio.co/documentation/portfolio-blocks/',
+                        visual_portfolio()->plugin_name
+                    )
+                );
                 ?>
             </p>
             <p>
@@ -480,14 +492,117 @@ class Visual_Portfolio_Custom_Post_Type {
     }
 
     /**
+     * Add custom filtering selects for vp_lists admin screen.
+     */
+    public function restrict_manage_posts_vp_lists() {
+        global $typenow;
+
+        if ( 'vp_lists' === $typenow ) {
+            $all_layouts         = Visual_Portfolio_Get::get_all_layouts();
+            $all_items_styles    = Visual_Portfolio_Get::get_all_items_styles();
+            $all_content_sources = array(
+                'post-based'    => esc_html__( 'Posts', 'visual-portfolio' ),
+                'images'        => esc_html__( 'Images', 'visual-portfolio' ),
+                'social-stream' => esc_html__( 'Social', 'visual-portfolio' ),
+            );
+
+            // phpcs:ignore
+            $selected_layout = isset( $_GET['vp_layout'] ) ? $_GET['vp_layout'] : '';
+            // phpcs:ignore
+            $selected_items_style = isset( $_GET['vp_items_style'] ) ? $_GET['vp_items_style'] : '';
+            // phpcs:ignore
+            $selected_content_source = isset( $_GET['vp_content_source'] ) ? $_GET['vp_content_source'] : '';
+
+            ?>
+            <select name="vp_layout" id="filter-by-vp_layout">
+                <option value="0"><?php echo esc_html__( 'All layouts', 'visual-portfolio' ); ?></option>
+                <?php
+                foreach ( $all_layouts as $name => $data ) {
+                    ?>
+                    <option value="<?php echo esc_attr( $name ); ?>" <?php echo $name === $selected_layout ? 'selected="selected"' : ''; ?>><?php echo esc_html( $data['title'] ); ?></option>
+                    <?php
+                }
+                ?>
+            </select>
+            <select name="vp_items_style" id="filter-by-vp_items_style">
+                <option value="0"><?php echo esc_html__( 'All styles', 'visual-portfolio' ); ?></option>
+                <?php
+                foreach ( $all_items_styles as $name => $data ) {
+                    ?>
+                    <option value="<?php echo esc_attr( $name ); ?>" <?php echo $name === $selected_items_style ? 'selected="selected"' : ''; ?>><?php echo esc_html( $data['title'] ); ?></option>
+                    <?php
+                }
+                ?>
+            </select>
+            <select name="vp_content_source" id="filter-by-vp_content_source">
+                <option value="0"><?php echo esc_html__( 'All sources', 'visual-portfolio' ); ?></option>
+                <?php
+                foreach ( $all_content_sources as $name => $title ) {
+                    ?>
+                    <option value="<?php echo esc_attr( $name ); ?>" <?php echo $name === $selected_content_source ? 'selected="selected"' : ''; ?>><?php echo esc_html( $title ); ?></option>
+                    <?php
+                }
+                ?>
+            </select>
+            <?php
+        };
+    }
+
+    /**
+     * Custom filtering for vp_lists admin screen.
+     *
+     * @param object $query - current query data.
+     */
+    public function parse_query_vp_lists( $query ) {
+        global $pagenow;
+
+        $q_vars = &$query->query_vars;
+
+        if ( 'edit.php' === $pagenow && isset( $q_vars['post_type'] ) && 'vp_lists' === $q_vars['post_type'] ) {
+            $meta_query = array();
+
+            // phpcs:ignore
+            $filter_layout = isset( $_GET['vp_layout'] ) ? $_GET['vp_layout'] : '';
+            // phpcs:ignore
+            $filter_items_style = isset( $_GET['vp_items_style'] ) ? $_GET['vp_items_style'] : '';
+            // phpcs:ignore
+            $filter_content_source = isset( $_GET['vp_content_source'] ) ? $_GET['vp_content_source'] : '';
+
+            if ( $filter_layout ) {
+                $meta_query[] = array(
+                    'key'   => 'vp_layout',
+                    'value' => $filter_layout,
+                );
+            }
+            if ( $filter_items_style ) {
+                $meta_query[] = array(
+                    'key'   => 'vp_items_style',
+                    'value' => $filter_items_style,
+                );
+            }
+            if ( $filter_content_source ) {
+                $meta_query[] = array(
+                    'key'   => 'vp_content_source',
+                    'value' => $filter_content_source,
+                );
+            }
+
+            if ( ! empty( $meta_query ) ) {
+                // phpcs:ignore
+                $q_vars['meta_query'] = $meta_query;
+            }
+        }
+    }
+
+    /**
      * Allowed blocks for vp_lists post type.
      *
      * @param array  $allowed_block_types - blocks.
-     * @param object $post - post object.
+     * @param object $editor_context - editor context.
      * @return array
      */
-    public function vp_lists_allowed_block_types( $allowed_block_types, $post ) {
-        if ( 'vp_lists' !== $post->post_type ) {
+    public function vp_lists_allowed_block_types_all( $allowed_block_types, $editor_context ) {
+        if ( empty( $editor_context->post ) || 'vp_lists' !== $editor_context->post->post_type ) {
             return $allowed_block_types;
         }
 
@@ -513,7 +628,7 @@ class Visual_Portfolio_Custom_Post_Type {
                 array(
                     'parent' => false,
                     'id'     => 'visual_portfolio',
-                    'title'  => esc_html__( 'Visual Portfolio', 'visual-portfolio' ),
+                    'title'  => visual_portfolio()->plugin_name,
                     'href'   => admin_url( 'edit.php?post_type=vp_lists' ),
                 )
             );
@@ -522,11 +637,12 @@ class Visual_Portfolio_Custom_Post_Type {
             // Don't use WP_Query on the admin side https://core.trac.wordpress.org/ticket/18408 .
             $vp_query = get_posts(
                 array(
-                    'post_type'      => 'vp_lists',
-                    'posts_per_page' => -1,
-                    'showposts'      => -1,
-                    'paged'          => -1,
-                    'post__in'       => $layouts,
+                    'post_type'              => 'vp_lists',
+                    'posts_per_page'         => -1,
+                    'paged'                  => -1,
+                    'post__in'               => $layouts,
+                    'update_post_meta_cache' => false,
+                    'update_post_term_cache' => false,
                 )
             );
             foreach ( $vp_query as $post ) {
@@ -615,8 +731,61 @@ class Visual_Portfolio_Custom_Post_Type {
             esc_html__( 'Documentation', 'visual-portfolio' ),
             esc_html__( 'Documentation', 'visual-portfolio' ),
             'manage_options',
-            'https://visualportfolio.co/documentation/getting-started/'
+            'https://visualportfolio.co/documentation/getting-started/?utm_source=plugin&utm_medium=admin_menu&utm_campaign=docs&utm_content=2.15.6'
         );
+    }
+
+    /**
+     * Add Proofing Admin Page.
+     *
+     * @return void
+     */
+    public function add_proofing_admin_menu() {
+        // Proofing menu link.
+        add_submenu_page(
+            'edit.php?post_type=portfolio',
+            esc_html__( 'Proofing', 'visual-portfolio' ),
+            esc_html__( 'Proofing', 'visual-portfolio' ),
+            'manage_options',
+            'vpf_proofing_page',
+            array( $this, 'go_proofing_pro_page' )
+        );
+    }
+
+    /**
+     * Proofing.
+     * Render of proofing page.
+     */
+    public function go_proofing_pro_page() {
+        // phpcs:ignore
+        if ( ! isset( $_GET['page'] ) || empty( $_GET['page'] ) ) {
+            return;
+        }
+
+        // phpcs:ignore
+        if ( 'vpf_proofing_page' === $_GET['page'] ) {
+            ?>
+            <table class="form-table" role="presentation">
+                <tbody>
+                    <tr class="pro_info vpf-setting-type-html">
+                        <td>
+                            <div class="vpf-settings-info-pro">
+                                <h3>
+                                    <?php echo esc_html__( 'Pro Feature', 'visual-portfolio' ); ?>
+                                </h3>
+                                <div>
+                                    <p><?php echo esc_html__( 'Send a collection of photographs to your client for approval.', 'visual-portfolio' ); ?></p>
+                                    <a class="vpf-settings-info-pro-button" target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/pro/?utm_source=plugin&amp;utm_medium=settings_page&amp;utm_campaign=proofing&amp;utm_content=2.15.6">
+                                    <?php echo esc_html__( 'Read More', 'visual-portfolio' ); ?>
+                                    </a>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <?php
+        }
     }
 }
 

@@ -45,15 +45,29 @@ class Visual_Portfolio_Controls_Dynamic_CSS {
             // Prepare styles.
             if ( $allow ) {
                 foreach ( $control['style'] as $data ) {
-                    $result .= self::prepare_styles_from_params( $selector, $options[ $control['name'] ], $data );
+                    $val = $options[ $control['name'] ];
+
+                    // Prepare Aspect Ratio control value.
+                    if ( isset( $control['type'] ) && 'aspect_ratio' === $control['type'] && $val ) {
+                        $ratio_array = explode( ':', $val );
+
+                        if ( isset( $ratio_array[0] ) && $ratio_array[0] && isset( $ratio_array[1] ) && $ratio_array[1] ) {
+                            $val = ( 100 * $ratio_array[1] / $ratio_array[0] ) . '%';
+                        }
+                    }
+
+                    $result .= self::prepare_styles_from_params( $selector, $val, $data );
                 }
             }
         }
 
         // Custom CSS.
         if ( isset( $options['custom_css'] ) && $options['custom_css'] ) {
+            // decode.
+            $custom_css = visual_portfolio_decode( $options['custom_css'] );
+
             // replace 'selector' to actual css selector.
-            $custom_css = str_replace( 'selector', $selector, $options['custom_css'] );
+            $custom_css = str_replace( 'selector', $selector, $custom_css );
 
             // a little security fix.
             $custom_css = str_replace( '</', '&lt;/', $custom_css );

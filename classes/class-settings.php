@@ -23,6 +23,14 @@ class Visual_Portfolio_Settings {
     public static $settings_api;
 
     /**
+     * Cached settings fields. We call settings fields method a lot of times to get default values.
+     * So, for performance reasons we need to cache the output.
+     *
+     * @var object
+     */
+    public static $cached_settings_fields;
+
+    /**
      * Visual_Portfolio_Settings constructor.
      */
     public function __construct() {
@@ -87,6 +95,9 @@ class Visual_Portfolio_Settings {
 
         add_action( 'admin_init', array( __CLASS__, 'admin_init' ) );
         add_action( 'admin_menu', array( __CLASS__, 'admin_menu' ), 11 );
+
+        add_action( 'admin_enqueue_scripts', array( __CLASS__, 'admin_enqueue_scripts' ) );
+        add_action( 'wp_ajax_vp_get_pages_list', array( __CLASS__, 'get_posts_ajax_callback' ) );
     }
 
     /**
@@ -120,6 +131,18 @@ class Visual_Portfolio_Settings {
     }
 
     /**
+     * Enqueue archive select2 ajax script.
+     *
+     * @param  string $page - Current admin page.
+     * @return void
+     */
+    public static function admin_enqueue_scripts( $page ) {
+        if ( 'portfolio_page_visual-portfolio-settings' === $page ) {
+            wp_enqueue_script( 'visual-portfolio-archive-page-selector', visual_portfolio()->plugin_url . 'assets/admin/js/archive-page-selector.min.js', array( 'jquery', 'select2' ), '2.15.6', true );
+        }
+    }
+
+    /**
      * Plugin settings sections
      *
      * @return array
@@ -129,18 +152,32 @@ class Visual_Portfolio_Settings {
             array(
                 'id'    => 'vp_general',
                 'title' => esc_html__( 'General', 'visual-portfolio' ),
+                'icon'  => '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" /></svg>',
             ),
             array(
                 'id'    => 'vp_images',
                 'title' => esc_html__( 'Images', 'visual-portfolio' ),
+                'icon'  => '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>',
             ),
             array(
                 'id'    => 'vp_popup_gallery',
                 'title' => esc_html__( 'Popup Gallery', 'visual-portfolio' ),
+                'icon'  => '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>',
+            ),
+            array(
+                'id'    => 'vp_watermarks',
+                'title' => esc_html__( 'Watermarks', 'visual-portfolio' ),
+                'icon'  => '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>',
             ),
             array(
                 'id'    => 'vp_social_integrations',
                 'title' => esc_html__( 'Social Integrations', 'visual-portfolio' ),
+                'icon'  => '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" /></svg>',
+            ),
+            array(
+                'id'    => 'vp_white_label',
+                'title' => esc_html__( 'White Label', 'visual-portfolio' ),
+                'icon'  => '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" /></svg>',
             ),
         );
 
@@ -153,15 +190,21 @@ class Visual_Portfolio_Settings {
      * @return array settings fields
      */
     public static function get_settings_fields() {
+        if ( ! empty( self::$cached_settings_fields ) ) {
+            return self::$cached_settings_fields;
+        }
+
         $default_breakpoints = Visual_Portfolio_Breakpoints::get_default_breakpoints();
 
         $settings_fields = array(
             'vp_general' => array(
                 array(
-                    'name'    => 'portfolio_slug',
-                    'label'   => esc_html__( 'Portfolio Slug', 'visual-portfolio' ),
-                    'type'    => 'text',
-                    'default' => 'portfolio',
+                    'name'              => 'portfolio_archive_page',
+                    'label'             => esc_html__( 'Archive Page', 'visual-portfolio' ),
+                    'desc'              => esc_html__( 'Base page of your portfolio, where will be placed your works archive.', 'visual-portfolio' ),
+                    'type'              => 'select',
+                    'options'           => self::get_pages_list(),
+                    'sanitize_callback' => array( 'Visual_Portfolio_Archive_Mapping', 'save_archive_page_option' ),
                 ),
                 array(
                     'name'    => 'filter_taxonomies',
@@ -172,8 +215,8 @@ class Visual_Portfolio_Settings {
                 ),
                 array(
                     'name'    => 'no_image',
-                    'label'   => esc_html__( 'No Image', 'visual-portfolio' ),
-                    'desc'    => esc_html__( 'This image used if the featured image of a post is not specified.', 'visual-portfolio' ),
+                    'label'   => esc_html__( 'Placeholder Image', 'visual-portfolio' ),
+                    'desc'    => esc_html__( 'This image used on items in layouts where image is not specified.', 'visual-portfolio' ),
                     'type'    => 'image',
                     'default' => '',
                     'options' => array(
@@ -186,7 +229,7 @@ class Visual_Portfolio_Settings {
                     'name'    => 'ajax_caching',
                     'label'   => esc_html__( 'AJAX Cache and Preload', 'visual-portfolio' ),
                     'desc'    => esc_html__( 'Reduce AJAX calls request time.', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
+                    'type'    => 'toggle',
                     'default' => ! class_exists( 'Visual_Portfolio_Pro' ) ? 'off' : 'on',
                     'is_pro'  => true,
                 ),
@@ -195,17 +238,17 @@ class Visual_Portfolio_Settings {
                 array(
                     'name'   => 'breakpoints_title',
                     'label'  => esc_html__( 'Responsive Breakpoints', 'visual-portfolio' ),
-                    'type'   => 'html',
+                    'type'   => 'section_title',
                     'is_pro' => true,
                 ),
                 array(
                     'name'        => 'breakpoint_xl',
                     'label'       => esc_html__( 'Extra Large', 'visual-portfolio' ),
                     'type'        => 'number',
-                    'min'         => (int) $default_breakpoints['lg'] + 1,
+                    'min'         => (float) $default_breakpoints['lg'] + 1,
                     'max'         => 3840,
                     'placeholder' => (string) $default_breakpoints['xl'],
-                    'default'     => (int) $default_breakpoints['xl'],
+                    'default'     => (float) $default_breakpoints['xl'],
                     // translators: %1$s - default breakpoint.
                     'desc'        => sprintf( wp_kses_post( __( 'Sets the breakpoint on extra large screen sizes (Default: %1$spx).', 'visual-portfolio' ) ), $default_breakpoints['xl'] ),
                     'is_pro'      => true,
@@ -214,10 +257,10 @@ class Visual_Portfolio_Settings {
                     'name'        => 'breakpoint_lg',
                     'label'       => esc_html__( 'Large', 'visual-portfolio' ),
                     'type'        => 'number',
-                    'min'         => (int) $default_breakpoints['md'] + 1,
-                    'max'         => (int) $default_breakpoints['xl'] - 1,
+                    'min'         => (float) $default_breakpoints['md'] + 1,
+                    'max'         => (float) $default_breakpoints['xl'] - 1,
                     'placeholder' => (string) $default_breakpoints['lg'],
-                    'default'     => (int) $default_breakpoints['lg'],
+                    'default'     => (float) $default_breakpoints['lg'],
                     // translators: %1$s - default breakpoint.
                     'desc'        => sprintf( wp_kses_post( __( 'Sets the breakpoint on large screen sizes (Default: %1$spx).', 'visual-portfolio' ) ), $default_breakpoints['lg'] ),
                     'is_pro'      => true,
@@ -226,10 +269,10 @@ class Visual_Portfolio_Settings {
                     'name'        => 'breakpoint_md',
                     'label'       => esc_html__( 'Medium', 'visual-portfolio' ),
                     'type'        => 'number',
-                    'min'         => (int) $default_breakpoints['sm'] + 1,
-                    'max'         => (int) $default_breakpoints['lg'] - 1,
+                    'min'         => (float) $default_breakpoints['sm'] + 1,
+                    'max'         => (float) $default_breakpoints['lg'] - 1,
                     'placeholder' => (string) $default_breakpoints['md'],
-                    'default'     => (int) $default_breakpoints['md'],
+                    'default'     => (float) $default_breakpoints['md'],
                     // translators: %1$s - default breakpoint.
                     'desc'        => sprintf( wp_kses_post( __( 'Sets the breakpoint on medium screen sizes (Default: %1$spx).', 'visual-portfolio' ) ), $default_breakpoints['md'] ),
                     'is_pro'      => true,
@@ -238,10 +281,10 @@ class Visual_Portfolio_Settings {
                     'name'        => 'breakpoint_sm',
                     'label'       => esc_html__( 'Small', 'visual-portfolio' ),
                     'type'        => 'number',
-                    'min'         => (int) $default_breakpoints['xs'] + 1,
-                    'max'         => (int) $default_breakpoints['md'] - 1,
+                    'min'         => (float) $default_breakpoints['xs'] + 1,
+                    'max'         => (float) $default_breakpoints['md'] - 1,
                     'placeholder' => (string) $default_breakpoints['sm'],
-                    'default'     => (int) $default_breakpoints['sm'],
+                    'default'     => (float) $default_breakpoints['sm'],
                     // translators: %1$s - default breakpoint.
                     'desc'        => sprintf( wp_kses_post( __( 'Sets the breakpoint on small screen sizes (Default: %1$spx).', 'visual-portfolio' ) ), $default_breakpoints['sm'] ),
                     'is_pro'      => true,
@@ -251,9 +294,9 @@ class Visual_Portfolio_Settings {
                     'label'       => esc_html__( 'Extra Small', 'visual-portfolio' ),
                     'type'        => 'number',
                     'min'         => 1,
-                    'max'         => (int) $default_breakpoints['sm'] - 1,
+                    'max'         => (float) $default_breakpoints['sm'] - 1,
                     'placeholder' => (string) $default_breakpoints['xs'],
-                    'default'     => (int) $default_breakpoints['xs'],
+                    'default'     => (float) $default_breakpoints['xs'],
                     // translators: %1$s - default breakpoint.
                     'desc'        => sprintf( wp_kses_post( __( 'Sets the breakpoint on extra small screen sizes (Default: %1$spx).', 'visual-portfolio' ) ), $default_breakpoints['xs'] ),
                     'is_pro'      => true,
@@ -263,26 +306,23 @@ class Visual_Portfolio_Settings {
                 array(
                     'name'    => 'lazy_loading',
                     'label'   => esc_html__( 'Lazy Loading', 'visual-portfolio' ),
-                    'desc'    => esc_html__( 'Enable lazy loading for Visual Portfolio layouts only or for the whole website.', 'visual-portfolio' ),
-                    'type'    => 'radio',
+                    // translators: %s - plugin brand name.
+                    'desc'    => sprintf( esc_html__( 'Enable lazy loading for %s layouts only or for the whole website.', 'visual-portfolio' ), visual_portfolio()->plugin_name ),
+                    'type'    => 'select',
                     'default' => 'vp',
                     'options' => array(
                         ''     => esc_html__( 'Disabled', 'visual-portfolio' ),
-                        'vp'   => esc_html__( 'Visual Portfolio only', 'visual-portfolio' ),
+                        // translators: %s - plugin brand name.
+                        'vp'   => sprintf( esc_html__( '%s Only', 'visual-portfolio' ), visual_portfolio()->plugin_name ),
                         'full' => esc_html__( 'All images', 'visual-portfolio' ),
                     ),
                 ),
 
                 array(
-                    'name'  => 'images_sizes_title',
-                    'label' => esc_html__( 'Image Sizes', 'visual-portfolio' ),
-                    'type'  => 'html',
-                ),
-                array(
                     'name'    => 'images_layouts_title',
-                    'label'   => esc_html__( 'Layouts', 'visual-portfolio' ),
+                    'label'   => esc_html__( 'Layouts Image Sizes', 'visual-portfolio' ),
                     'desc'    => __( 'Image sizes used in portfolio layouts.', 'visual-portfolio' ),
-                    'type'    => 'html',
+                    'type'    => 'section_title',
                 ),
                 array(
                     'name'        => 'sm',
@@ -314,9 +354,9 @@ class Visual_Portfolio_Settings {
                 ),
                 array(
                     'name'    => 'images_popup_title',
-                    'label'   => esc_html__( 'Popup Gallery', 'visual-portfolio' ),
+                    'label'   => esc_html__( 'Popup Gallery Image Sizes', 'visual-portfolio' ),
                     'desc'    => __( 'Image sizes used in popup gallery images.', 'visual-portfolio' ),
-                    'type'    => 'html',
+                    'type'    => 'section_title',
                 ),
                 array(
                     'name'        => 'sm_popup',
@@ -364,8 +404,14 @@ class Visual_Portfolio_Settings {
                     'name'    => 'enable_on_wordpress_images',
                     'label'   => esc_html__( 'WordPress Images', 'visual-portfolio' ),
                     'desc'    => esc_html__( 'Enable popup for WordPress images and galleries.', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
+                    'type'    => 'toggle',
                     'default' => 'off',
+                ),
+
+                // Section divider.
+                array(
+                    'name'   => 'popup_general_divider_title',
+                    'type'   => 'section_title',
                 ),
 
                 // Deeplinking.
@@ -373,7 +419,7 @@ class Visual_Portfolio_Settings {
                     'name'    => 'deep_linking',
                     'label'   => esc_html__( 'Deep Linking', 'visual-portfolio' ),
                     'desc'    => esc_html__( 'Makes URL automatically change to reflect the current opened popup, and you can easily link directly to that image or video.', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
+                    'type'    => 'toggle',
                     'default' => ! class_exists( 'Visual_Portfolio_Pro' ) ? 'off' : 'on',
                     'is_pro'  => true,
                 ),
@@ -381,88 +427,164 @@ class Visual_Portfolio_Settings {
                     'name'    => 'deep_linking_url_to_share_images',
                     'label'   => esc_html__( 'Use Deep Linking URL to Share Images', 'visual-portfolio' ),
                     'desc'    => esc_html__( 'Check to share Deep Linking URLs when sharing images. When disabled, all galleries will share direct links to image files.', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
+                    'type'    => 'toggle',
                     'default' => 'off',
                     'is_pro'  => true,
                 ),
 
-                // General Popup Settings.
+                // Loop.
                 array(
-                    'name'    => 'show_arrows',
-                    'label'   => esc_html__( 'Display Arrows', 'visual-portfolio' ),
-                    'desc'    => esc_html__( 'Arrows to navigate between images.', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
+                    'name'    => 'loop',
+                    'label'   => esc_html__( 'Loop', 'visual-portfolio' ),
+                    'type'    => 'toggle',
                     'default' => 'on',
-                ),
-                array(
-                    'name'    => 'show_counter',
-                    'label'   => esc_html__( 'Display Images Counter', 'visual-portfolio' ),
-                    'desc'    => esc_html__( 'On the top left corner will be showed images counter.', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
-                    'default' => 'on',
-                ),
-                array(
-                    'name'    => 'show_zoom_button',
-                    'label'   => esc_html__( 'Display Zoom Button', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
-                    'default' => 'on',
-                ),
-                array(
-                    'name'    => 'show_fullscreen_button',
-                    'label'   => esc_html__( 'Display Fullscreen Button', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
-                    'default' => 'on',
-                ),
-                array(
-                    'name'    => 'show_share_button',
-                    'label'   => esc_html__( 'Display Share Button', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
-                    'default' => 'on',
-                ),
-                array(
-                    'name'    => 'show_close_button',
-                    'label'   => esc_html__( 'Display Close Button', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
-                    'default' => 'on',
-                ),
-
-                // Fancybox Popup Settings.
-                array(
-                    'name'    => 'show_thumbs',
-                    'label'   => esc_html__( 'Display Thumbnails', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
-                    'default' => 'on',
-                ),
-                array(
-                    'name'    => 'show_download_button',
-                    'label'   => esc_html__( 'Display Download Button', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
-                    'default' => 'off',
-                ),
-                array(
-                    'name'    => 'show_slideshow',
-                    'label'   => esc_html__( 'Display Slideshow', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
-                    'default' => 'off',
+                    'is_pro'  => true,
                 ),
 
                 // Click to Zoom.
                 array(
                     'name'    => 'click_to_zoom',
                     'label'   => esc_html__( 'Click to Zoom', 'visual-portfolio' ),
-                    'type'    => 'checkbox',
+                    'type'    => 'toggle',
                     'default' => 'on',
                 ),
 
-                // Colors.
+                // UI Elements.
+                array(
+                    'name'  => 'popup_ui_elements_title',
+                    'label' => esc_html__( 'UI Elements', 'visual-portfolio' ),
+                    'type'  => 'section_title',
+                ),
+                array(
+                    'name'    => 'show_arrows',
+                    'label'   => esc_html__( 'Display Arrows', 'visual-portfolio' ),
+                    'desc'    => esc_html__( 'Arrows to navigate between images.', 'visual-portfolio' ),
+                    'type'    => 'toggle',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'show_counter',
+                    'label'   => esc_html__( 'Display Images Counter', 'visual-portfolio' ),
+                    'desc'    => esc_html__( 'On the top left corner will be showed images counter.', 'visual-portfolio' ),
+                    'type'    => 'toggle',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'show_zoom_button',
+                    'label'   => esc_html__( 'Display Zoom Button', 'visual-portfolio' ),
+                    'type'    => 'toggle',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'show_fullscreen_button',
+                    'label'   => esc_html__( 'Display Fullscreen Button', 'visual-portfolio' ),
+                    'type'    => 'toggle',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'show_share_button',
+                    'label'   => esc_html__( 'Display Share Button', 'visual-portfolio' ),
+                    'type'    => 'toggle',
+                    'default' => 'on',
+                ),
+                array(
+                    'name'    => 'show_close_button',
+                    'label'   => esc_html__( 'Display Close Button', 'visual-portfolio' ),
+                    'type'    => 'toggle',
+                    'default' => 'on',
+                ),
+
+                // Fancybox Popup Settings.
+                array(
+                    'name'      => 'show_thumbs',
+                    'label'     => esc_html__( 'Display Thumbnails', 'visual-portfolio' ),
+                    'type'      => 'toggle',
+                    'default'   => 'on',
+                    'condition' => array(
+                        array(
+                            'control'  => '[name="vp_popup_gallery[vendor]"]',
+                            'operator' => '===',
+                            'value'    => 'fancybox',
+                        ),
+                    ),
+                ),
+                array(
+                    'name'      => 'thumbs_auto_start',
+                    'label'     => esc_html__( 'Thumbnails Opened At Startup', 'visual-portfolio' ),
+                    'type'      => 'toggle',
+                    'default'   => 'off',
+                    'is_pro'    => true,
+                    'condition' => array(
+                        array(
+                            'control' => '[type="checkbox"][name="vp_popup_gallery[show_thumbs]"]',
+                        ),
+                        array(
+                            'control'  => '[name="vp_popup_gallery[vendor]"]',
+                            'operator' => '===',
+                            'value'    => 'fancybox',
+                        ),
+                    ),
+                ),
+                array(
+                    'name'      => 'thumbs_position',
+                    'label'     => esc_html__( 'Thumbnails Position', 'visual-portfolio' ),
+                    'type'      => 'select',
+                    'default'   => 'vertical',
+                    'options'   => array(
+                        'vertical'   => esc_html__( 'Vertical', 'visual-portfolio' ),
+                        'horizontal' => esc_html__( 'Horizontal', 'visual-portfolio' ),
+                    ),
+                    'is_pro'    => true,
+                    'condition' => array(
+                        array(
+                            'control' => '[type="checkbox"][name="vp_popup_gallery[show_thumbs]"]',
+                        ),
+                        array(
+                            'control'  => '[name="vp_popup_gallery[vendor]"]',
+                            'operator' => '===',
+                            'value'    => 'fancybox',
+                        ),
+                    ),
+                ),
+                array(
+                    'name'      => 'show_download_button',
+                    'label'     => esc_html__( 'Display Download Button', 'visual-portfolio' ),
+                    'type'      => 'toggle',
+                    'default'   => 'off',
+                    'condition' => array(
+                        array(
+                            'control'  => '[name="vp_popup_gallery[vendor]"]',
+                            'operator' => '===',
+                            'value'    => 'fancybox',
+                        ),
+                    ),
+                ),
+                array(
+                    'name'      => 'show_slideshow',
+                    'label'     => esc_html__( 'Display Slideshow', 'visual-portfolio' ),
+                    'type'      => 'toggle',
+                    'default'   => 'off',
+                    'condition' => array(
+                        array(
+                            'control'  => '[name="vp_popup_gallery[vendor]"]',
+                            'operator' => '===',
+                            'value'    => 'fancybox',
+                        ),
+                    ),
+                ),
+
+                // Misc settings.
+                array(
+                    'name'  => 'popup_misc_title',
+                    'label' => esc_html__( 'Misc', 'visual-portfolio' ),
+                    'type'  => 'section_title',
+                ),
                 array(
                     'name'    => 'background_color',
                     'label'   => esc_html__( 'Background Color', 'visual-portfolio' ),
                     'type'    => 'color',
                     'default' => '#1e1e1e',
                 ),
-
-                // Page iframe popup.
                 array(
                     'name'    => 'pages_iframe_custom_css',
                     'label'   => esc_html__( 'Pages iFrame Custom CSS', 'visual-portfolio' ),
@@ -478,15 +600,45 @@ class Visual_Portfolio_Settings {
                     'is_pro'  => true,
                 ),
             ),
-            'vp_social_integrations' => array(
+            'vp_watermarks' => array(
                 array(
-                    'name'    => 'social_pro_info',
+                    'name'    => 'pro_info',
                     'desc'    => '
                         <div class="vpf-settings-info-pro">
-                            <h3>' . esc_html__( 'PRO Feature', 'visual-portfolio' ) . '</h3>
+                            <h3>' . esc_html__( 'Pro Feature', 'visual-portfolio' ) . '</h3>
+                            <div>
+                                <p>' . esc_html__( 'Protect your works using watermarks', 'visual-portfolio' ) . '</p>
+                                <a class="vpf-settings-info-pro-button" target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/pro/?utm_source=plugin&utm_medium=settings_page&utm_campaign=watermarks&utm_content=2.15.6">' . esc_html__( 'Read More', 'visual-portfolio' ) . '</a>
+                            </div>
+                        </div>
+                    ',
+                    'type'    => 'html',
+                ),
+            ),
+            'vp_social_integrations' => array(
+                array(
+                    'name'    => 'pro_info',
+                    'desc'    => '
+                        <div class="vpf-settings-info-pro">
+                            <h3>' . esc_html__( 'Pro Feature', 'visual-portfolio' ) . '</h3>
                             <div>
                                 <p>' . esc_html__( 'Social feeds such as Instagram, Youtube, Flickr, Twitter, etc...', 'visual-portfolio' ) . '</p>
-                                <a class="vpf-settings-info-pro-button" target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/pro/?utm_source=freeplugin&utm_medium=link&utm_campaign=plugin_settings&utm_content=2.10.5">' . esc_html__( 'Read More', 'visual-portfolio' ) . '</a>
+                                <a class="vpf-settings-info-pro-button" target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/pro/?utm_source=plugin&utm_medium=settings_page&utm_campaign=social_feeds&utm_content=2.15.6">' . esc_html__( 'Read More', 'visual-portfolio' ) . '</a>
+                            </div>
+                        </div>
+                    ',
+                    'type'    => 'html',
+                ),
+            ),
+            'vp_white_label' => array(
+                array(
+                    'name'    => 'pro_info',
+                    'desc'    => '
+                        <div class="vpf-settings-info-pro">
+                            <h3>' . esc_html__( 'Pro Feature', 'visual-portfolio' ) . '</h3>
+                            <div>
+                                <p>' . esc_html__( 'Remove our plugin brand and logos from Front and Admin areas', 'visual-portfolio' ) . '</p>
+                                <a class="vpf-settings-info-pro-button" target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/pro/?utm_source=plugin&utm_medium=settings_page&utm_campaign=white_label&utm_content=2.15.6">' . esc_html__( 'Read More', 'visual-portfolio' ) . '</a>
                             </div>
                         </div>
                     ',
@@ -495,7 +647,9 @@ class Visual_Portfolio_Settings {
             ),
         );
 
-        return apply_filters( 'vpf_settings_fields', $settings_fields );
+        self::$cached_settings_fields = apply_filters( 'vpf_settings_fields', $settings_fields );
+
+        return self::$cached_settings_fields;
     }
 
     /**
@@ -507,7 +661,7 @@ class Visual_Portfolio_Settings {
         self::$settings_api->admin_enqueue_scripts();
 
         echo '<div class="wrap">';
-        echo '<h2>' . esc_html__( 'Visual Portfolio Settings', 'visual-portfolio' ) . '</h2>';
+        echo '<h2>' . esc_html__( 'Settings', 'visual-portfolio' ) . '</h2>';
 
         self::$settings_api->show_navigation();
         self::$settings_api->show_forms();
@@ -517,18 +671,6 @@ class Visual_Portfolio_Settings {
         ?>
         <script>
             (function( $ ) {
-                // update controls.
-                function updateControls() {
-                    // popup gallery settings.
-                    var $popupGalleryContainer = $('#vp_popup_gallery');
-                    var vendor = $popupGalleryContainer.find('tr.vendor select').val();
-
-                    $popupGalleryContainer.find('tr.show_download_button, tr.show_slideshow, tr.show_thumbs')[ 'fancybox' === vendor ? 'show' : 'hide' ]();
-                }
-
-                updateControls();
-                $('form').on('change', updateControls);
-
                 // Don't allow adding input number values that > then max attribute and < min attribute.
                 $('form').on('input', '[type="number"]', function(e) {
                     var current = parseFloat( this.value );
@@ -552,6 +694,61 @@ class Visual_Portfolio_Settings {
             })(jQuery);
         </script>
         <?php
+    }
+
+    /**
+     * Get Pages List.
+     *
+     * @return array
+     */
+    public static function get_pages_list() {
+        $options      = get_option( 'vp_general' );
+        $archive_page = $options['portfolio_archive_page'] ?? false;
+        $pages_list   = array(
+            '' => esc_html__( '-- Select Page --', 'visual-portfolio' ),
+        );
+        if ( $archive_page ) {
+            $archive_title               = get_post_field( 'post_title', $archive_page );
+            $pages_list[ $archive_page ] = $archive_title;
+        }
+        return $pages_list;
+    }
+
+    /**
+     * Get Posts for Select2 archive page field by Ajax.
+     *
+     * @return void
+     */
+    public static function get_posts_ajax_callback() {
+        $return     = array();
+        $query_opts = array(
+            'post_status'            => 'publish',
+            'ignore_sticky_posts'    => 1,
+            'posts_per_page'         => 50,
+            'post_type'              => 'page',
+            'update_post_meta_cache' => false,
+            'update_post_term_cache' => false,
+        );
+
+        // phpcs:disable
+        if ( isset( $_GET['q'] ) && $_GET['q'] ) {
+            $query_opts['s'] = $_GET['q'];
+        }
+        // phpcs:enable
+
+        $search_results = new WP_Query( $query_opts );
+
+        if ( $search_results->have_posts() ) {
+            while ( $search_results->have_posts() ) {
+                $search_results->the_post();
+                $title    = ( mb_strlen( $search_results->post->post_title ) > 50 ) ? mb_substr( $search_results->post->post_title, 0, 49 ) . '...' : $search_results->post->post_title;
+                $return[] = array( $search_results->post->ID, $title );
+            }
+        }
+
+        echo wp_json_encode( $return );
+
+        die;
     }
 }
 

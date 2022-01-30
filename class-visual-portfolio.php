@@ -2,7 +2,7 @@
 /**
  * Plugin Name:  Visual Portfolio, Posts & Image Gallery
  * Description:  Modern gallery and portfolio plugin with advanced layouts editor. Clean and powerful gallery styles with enormous settings in the Gutenberg block.
- * Version:      2.10.5
+ * Version:      2.15.6
  * Author:       nK
  * Author URI:   https://nkdev.info
  * License:      GPLv2 or later
@@ -38,6 +38,13 @@ class Visual_Portfolio {
         }
         return self::$instance;
     }
+
+    /**
+     * Name of the plugin
+     *
+     * @var $plugin_name
+     */
+    public $plugin_name;
 
     /**
      * Basename of plugin main file
@@ -85,6 +92,7 @@ class Visual_Portfolio {
      * Init options
      */
     public function init() {
+        $this->plugin_name     = esc_html__( 'Visual Portfolio', 'visual-portfolio' );
         $this->plugin_basename = plugin_basename( __FILE__ );
         $this->plugin_path     = plugin_dir_path( __FILE__ );
         $this->plugin_url      = plugin_dir_url( __FILE__ );
@@ -97,22 +105,65 @@ class Visual_Portfolio {
         // load textdomain.
         load_plugin_textdomain( 'visual-portfolio', false, basename( dirname( __FILE__ ) ) . '/languages' );
 
+        // Hooks.
+        add_action( 'init', array( $this, 'run_deferred_rewrite_rules' ), 20 );
+
         // include helper files.
         $this->include_dependencies();
+    }
+
+    /**
+     * Rewrite Flush Rules if set Transient right after we registered the Portfolio post type.
+     * ! This is important part, since flush will work only once the post type registered.
+     *
+     * TODO: re-check this code, as it looks strange.
+     *
+     * @return void
+     */
+    public function run_deferred_rewrite_rules() {
+        if ( get_transient( 'vp_flush_rewrite_rules' ) ) {
+            $this->flush_rewrite_rules();
+            delete_transient( 'vp_flush_rewrite_rules' );
+        }
+    }
+
+    /**
+     * Deferred Rewrite Flush Rules.
+     *
+     * @return void
+     */
+    public function defer_flush_rewrite_rules() {
+        set_transient( 'vp_flush_rewrite_rules', true );
+    }
+
+    /**
+     * Rewrite Flush Rules.
+     *
+     * @return void
+     */
+    public function flush_rewrite_rules() {
+        flush_rewrite_rules();
     }
 
     /**
      * Activation Hook
      */
     public function activation_hook() {
-        flush_rewrite_rules();
+        // Welcome Page Flag.
+        set_transient( '_visual_portfolio_welcome_screen_activation_redirect', true, 30 );
+
+        $this->defer_flush_rewrite_rules();
     }
 
     /**
      * Deactivation Hook
      */
     public function deactivation_hook() {
-        flush_rewrite_rules();
+        // Sometimes users can't access portfolio items.
+        // As a workaround user may deactivate and activate the plugin to resolve this problem.
+        update_option( 'visual_portfolio_updated_caps', '' );
+
+        $this->flush_rewrite_rules();
     }
 
     /**
@@ -125,13 +176,17 @@ class Visual_Portfolio {
         require_once $this->plugin_path . 'gutenberg/utils/control-condition-check/index.php';
         require_once $this->plugin_path . 'gutenberg/utils/control-get-value/index.php';
         require_once $this->plugin_path . 'gutenberg/utils/controls-dynamic-css/index.php';
+        require_once $this->plugin_path . 'gutenberg/utils/encode-decode/index.php';
         require_once $this->plugin_path . 'classes/class-templates.php';
         require_once $this->plugin_path . 'classes/class-parse-blocks.php';
         require_once $this->plugin_path . 'classes/class-assets.php';
         require_once $this->plugin_path . 'classes/class-breakpoints.php';
+        require_once $this->plugin_path . 'classes/class-image-placeholder.php';
 
         // this settings class order is required.
         require_once $this->plugin_path . 'classes/class-settings.php';
+        require_once $this->plugin_path . 'classes/class-welcome-screen.php';
+        require_once $this->plugin_path . 'classes/class-ask-review.php';
         require_once $this->plugin_path . 'classes/class-images.php';
         require_once $this->plugin_path . 'classes/class-rest.php';
         require_once $this->plugin_path . 'classes/class-get-portfolio.php';
@@ -144,17 +199,23 @@ class Visual_Portfolio {
         require_once $this->plugin_path . 'classes/class-admin.php';
         require_once $this->plugin_path . 'classes/class-controls.php';
         require_once $this->plugin_path . 'classes/class-supported-themes.php';
+        require_once $this->plugin_path . 'classes/class-archive-mapping.php';
 
         // 3rd code integration.
         require_once $this->plugin_path . 'classes/3rd/plugins/class-a3-lazy-load.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-divi.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-elementor.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-ewww-image-optimizer.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-imagify.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-lazy-loading-responsive-images.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-paid-memberships-pro.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-sg-cachepress.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-tinymce.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-vc.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-wpml.php';
         require_once $this->plugin_path . 'classes/3rd/themes/class-avada.php';
+        require_once $this->plugin_path . 'classes/3rd/themes/class-enfold.php';
+        require_once $this->plugin_path . 'classes/3rd/themes/class-thrive-architect.php';
 
         // Migration run after all features.
         require_once $this->plugin_path . 'classes/class-migration.php';
@@ -267,5 +328,5 @@ function visual_portfolio() {
 }
 add_action( 'plugins_loaded', 'visual_portfolio' );
 
-register_deactivation_hook( __FILE__, array( visual_portfolio(), 'activation_hook' ) );
-register_activation_hook( __FILE__, array( visual_portfolio(), 'deactivation_hook' ) );
+register_activation_hook( __FILE__, array( visual_portfolio(), 'activation_hook' ) );
+register_deactivation_hook( __FILE__, array( visual_portfolio(), 'deactivation_hook' ) );

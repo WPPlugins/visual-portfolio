@@ -63,6 +63,18 @@ class Visual_Portfolio_Supported_Themes {
                     'url'  => visual_portfolio()->plugin_url . 'assets/css/theme-twentyfifteen.min.css',
                 );
                 break;
+            case 'airtifact':
+                $result = array(
+                    'name' => 'vpf-airtifact',
+                    'url'  => visual_portfolio()->plugin_url . 'assets/css/theme-airtifact.min.css',
+                );
+                break;
+            case 'betheme':
+                $result = array(
+                    'name' => 'vpf-betheme',
+                    'url'  => visual_portfolio()->plugin_url . 'assets/css/theme-betheme.min.css',
+                );
+                break;
         }
 
         return $result;
@@ -74,7 +86,7 @@ class Visual_Portfolio_Supported_Themes {
     public function wp_enqueue_scripts() {
         $theme_compat = $this->get_theme_compatibility_style();
         if ( $theme_compat ) {
-            wp_enqueue_style( $theme_compat['name'], $theme_compat['url'], array(), '2.10.5' );
+            wp_enqueue_style( $theme_compat['name'], $theme_compat['url'], array(), '2.15.6' );
             wp_style_add_data( $theme_compat['name'], 'rtl', 'replace' );
             wp_style_add_data( $theme_compat['name'], 'suffix', '.min' );
         }

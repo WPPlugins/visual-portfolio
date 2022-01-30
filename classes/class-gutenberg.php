@@ -98,6 +98,7 @@ class Visual_Portfolio_Gutenberg_Block {
                         'type' => 'object',
                     );
                     break;
+                case 'notice':
                 case 'pro_note':
                     unset( $attributes[ $control['name'] ] );
                     break;
@@ -172,15 +173,15 @@ class Visual_Portfolio_Gutenberg_Block {
         wp_enqueue_script(
             'visual-portfolio-gutenberg',
             plugins_url( '../gutenberg/index.min.js', __FILE__ ),
-            array( 'wp-editor', 'wp-i18n', 'wp-element', 'wp-components', 'jquery' ),
-            '2.10.5',
+            array( 'wp-i18n', 'wp-element', 'wp-components', 'jquery' ),
+            '2.15.6',
             true
         );
         wp_enqueue_style(
             'visual-portfolio-gutenberg',
             plugins_url( '../gutenberg/style.min.css', __FILE__ ),
             array(),
-            '2.10.5'
+            '2.15.6'
         );
         wp_style_add_data( 'visual-portfolio-gutenberg', 'rtl', 'replace' );
         wp_style_add_data( 'visual-portfolio-gutenberg', 'suffix', '.min' );
@@ -190,6 +191,8 @@ class Visual_Portfolio_Gutenberg_Block {
             'VPGutenbergVariables',
             array(
                 'nonce'               => wp_create_nonce( 'vp-ajax-nonce' ),
+                'plugin_name'         => visual_portfolio()->plugin_name,
+                'plugin_url'          => visual_portfolio()->plugin_url,
                 'controls'            => Visual_Portfolio_Controls::get_registered_array(),
                 'controls_categories' => Visual_Portfolio_Controls::get_registered_categories(),
             )
@@ -199,8 +202,8 @@ class Visual_Portfolio_Gutenberg_Block {
         wp_enqueue_script(
             'visual-portfolio-gutenberg-custom-post-meta',
             plugins_url( '../gutenberg/custom-post-meta.min.js', __FILE__ ),
-            array( 'wp-editor', 'wp-i18n', 'wp-element', 'wp-components', 'wp-plugins', 'jquery' ),
-            '2.10.5',
+            array( 'wp-i18n', 'wp-element', 'wp-components', 'wp-plugins', 'jquery' ),
+            '2.15.6',
             true
         );
 
@@ -208,7 +211,8 @@ class Visual_Portfolio_Gutenberg_Block {
             'visual-portfolio-gutenberg-custom-post-meta',
             'VPGutenbergMetaVariables',
             array(
-                'nonce' => wp_create_nonce( 'vp-ajax-nonce' ),
+                'nonce'       => wp_create_nonce( 'vp-ajax-nonce' ),
+                'plugin_name' => visual_portfolio()->plugin_name,
             )
         );
     }

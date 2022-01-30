@@ -33,9 +33,9 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
 
         if ( $this->is_preview_mode() ) {
             wp_register_script( 'iframe-resizer', visual_portfolio()->plugin_url . 'assets/vendor/iframe-resizer/js/iframeResizer.min.js', '', '4.2.11', true );
-            wp_register_script( 'visual-portfolio-elementor', visual_portfolio()->plugin_url . 'assets/admin/js/elementor.min.js', array( 'elementor-frontend', 'iframe-resizer', 'jquery' ), '2.10.5', true );
+            wp_register_script( 'visual-portfolio-elementor', visual_portfolio()->plugin_url . 'assets/admin/js/elementor.min.js', array( 'elementor-frontend', 'iframe-resizer', 'jquery' ), '2.15.6', true );
 
-            wp_register_style( 'visual-portfolio-elementor', visual_portfolio()->plugin_url . 'assets/admin/css/elementor.min.css', array(), '2.10.5' );
+            wp_register_style( 'visual-portfolio-elementor', visual_portfolio()->plugin_url . 'assets/admin/css/elementor.min.css', array(), '2.15.6' );
             wp_style_add_data( 'visual-portfolio-elementor', 'rtl', 'replace' );
             wp_style_add_data( 'visual-portfolio-elementor', 'suffix', '.min' );
         }
@@ -65,7 +65,7 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
      * @return string Widget title.
      */
     public function get_title() {
-        return __( 'Visual Portfolio', 'visual-portfolio' );
+        return visual_portfolio()->plugin_name;
     }
 
     /**
@@ -130,10 +130,11 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
         // Don't use WP_Query on the admin side https://core.trac.wordpress.org/ticket/18408 .
         $vp_query = get_posts(
             array(
-                'post_type'      => 'vp_lists',
-                'posts_per_page' => -1,
-                'showposts'      => -1,
-                'paged'          => -1,
+                'post_type'              => 'vp_lists',
+                'posts_per_page'         => -1,
+                'paged'                  => -1,
+                'update_post_meta_cache' => false,
+                'update_post_term_cache' => false,
             )
         );
 

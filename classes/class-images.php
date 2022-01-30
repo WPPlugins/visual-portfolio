@@ -39,8 +39,8 @@ class Visual_Portfolio_Images {
      */
     public static function construct() {
         add_action( 'wp', 'Visual_Portfolio_Images::init_lazyload' );
-
-        self::add_image_sizes();
+        add_action( 'after_setup_theme', 'Visual_Portfolio_Images::add_image_sizes' );
+        add_filter( 'image_size_names_choose', 'Visual_Portfolio_Images::image_size_names_choose' );
     }
 
     /**
@@ -63,8 +63,6 @@ class Visual_Portfolio_Images {
         add_image_size( 'vp_sm_popup', $sm_popup, 9999 );
         add_image_size( 'vp_md_popup', $md_popup, 9999 );
         add_image_size( 'vp_xl_popup', $xl_popup, 9999 );
-
-        add_filter( 'image_size_names_choose', 'Visual_Portfolio_Images::image_size_names_choose' );
     }
 
     /**
@@ -439,7 +437,18 @@ class Visual_Portfolio_Images {
 
         $image = apply_filters( 'vpf_wp_get_attachment_image', false, $attachment_id, $size, $attr, $lazyload );
 
-        if ( ! $image ) {
+        if ( ! $image && false === strripos( $attachment_id, 'vpf_pro_social' ) ) {
+            if ( ! is_array( $attr ) ) {
+                $attr = array();
+            }
+            if ( ! isset( $attr['class'] ) ) {
+                $attr['class'] = '';
+            }
+
+            // Add class `wp-image-ID` to allow parsers to get current image ID and make manipulations.
+            // For example, this class is used in our lazyloading script to determine the image ID.
+            $attr['class'] .= ( $attr['class'] ? ' ' : '' ) . 'wp-image-' . $attachment_id;
+
             $image = wp_get_attachment_image( $attachment_id, $size, $icon, $attr );
         }
 
@@ -461,10 +470,6 @@ class Visual_Portfolio_Images {
             return false;
         }
 
-        $ratio  = self::get_ratio( $width, $height );
-        $width  = $ratio['width'];
-        $height = $ratio['height'];
-
         // We need to use base64 to prevent rare cases when users use plugins
         // that replaces http to https in xmlns attribute.
         // phpcs:ignore
@@ -476,34 +481,6 @@ class Visual_Portfolio_Images {
         return apply_filters(
             'vpf_lazyload_image_placeholder',
             'data:image/svg+xml;base64,' . str_replace( $escape_search, $escape_replace, $placeholder )
-        );
-    }
-
-    /**
-     * GCD
-     * https://en.wikipedia.org/wiki/Greatest_common_divisor
-     *
-     * @param int $width size.
-     * @param int $height size.
-     * @return float
-     */
-    public static function greatest_common_divisor( $width, $height ) {
-        return ( $width % $height ) ? self::greatest_common_divisor( $height, $width % $height ) : $height;
-    }
-
-    /**
-     * Get Aspect Ratio of real width and height
-     *
-     * @param int $width size.
-     * @param int $height size.
-     * @return array
-     */
-    public static function get_ratio( $width, $height ) {
-        $gcd = self::greatest_common_divisor( $width, $height );
-
-        return array(
-            'width'  => $width / $gcd,
-            'height' => $height / $gcd,
         );
     }
 
@@ -553,19 +530,26 @@ class Visual_Portfolio_Images {
      * @return int|bool
      */
     private static function attributes_to_image_id( $attributes ) {
+        $img_id = false;
+
         // Get ID from class.
         if ( isset( $attributes['class'] ) && preg_match( '/wp-image-(\d*)/i', $attributes['class'], $match ) ) {
-            return $match[1];
+            $img_id = $match[1];
         }
 
-        if ( isset( $attributes['src'] ) ) {
+        if ( ! $img_id && isset( $attributes['src'] ) ) {
             // Remove the thumbnail size.
-            $src = preg_replace( '~-[0-9]+x[0-9]+(?=\..{2,6})~', '', $attributes['src'] );
+            $src    = preg_replace( '~-[0-9]+x[0-9]+(?=\..{2,6})~', '', $attributes['src'] );
+            $img_id = attachment_url_to_postid( $src );
 
-            return attachment_url_to_postid( $src );
+            // Sometimes, when the uploaded image larger than max-size, this images scaled and filename changed to `NAME-scaled.EXT`.
+            if ( ! $img_id ) {
+                $src    = preg_replace( '~-[0-9]+x[0-9]+(?=\..{2,6})~', '-scaled', $attributes['src'] );
+                $img_id = attachment_url_to_postid( $src );
+            }
         }
 
-        return false;
+        return $img_id;
     }
 
     /**

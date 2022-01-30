@@ -25,6 +25,13 @@ class Visual_Portfolio_Assets {
     );
 
     /**
+     * When styles already included in head.
+     *
+     * @var array
+     */
+    private static $head_css_included = false;
+
+    /**
      * Visual_Portfolio_Assets constructor.
      */
     public function __construct() {
@@ -98,11 +105,11 @@ class Visual_Portfolio_Assets {
         foreach ( self::$stored_assets[ $type ] as $name => $data ) {
             if ( isset( $data['value'] ) && $data['value'] ) {
                 if ( 'script' === $type ) {
-                    wp_enqueue_script( $name, '', array(), '2.10.5', true );
+                    wp_enqueue_script( $name, '', array(), '2.15.6', true );
                 } elseif ( is_string( $data['value'] ) ) {
-                    visual_portfolio()->include_template_style( $name, $data['value'], array(), '2.10.5' );
+                    visual_portfolio()->include_template_style( $name, $data['value'], array(), '2.15.6' );
                 } else {
-                    wp_enqueue_style( $name, '', array(), '2.10.5' );
+                    wp_enqueue_style( $name, '', array(), '2.15.6' );
                 }
 
                 self::$stored_assets[ $type ]['value'] = false;
@@ -134,7 +141,7 @@ class Visual_Portfolio_Assets {
             self::store_used_assets( 'visual-portfolio-elementor', true, 'style', 9 );
         }
 
-        self::store_used_assets( 'visual-portfolio', true, 'script', 11 );
+        self::store_used_assets( 'visual-portfolio', true, 'script', 12 );
 
         // Layout.
         switch ( $options['layout'] ) {
@@ -259,9 +266,33 @@ class Visual_Portfolio_Assets {
         $dynamic_styles      = Visual_Portfolio_Controls_Dynamic_CSS::get( $options );
         $controls_css_handle = 'vp-dynamic-styles-' . $options['id'];
 
-        wp_register_style( $controls_css_handle, false, array(), '2.10.5' );
-        wp_enqueue_style( $controls_css_handle );
-        wp_add_inline_style( $controls_css_handle, $dynamic_styles ? $dynamic_styles : ' ' );
+        if ( ! wp_style_is( $controls_css_handle, 'enqueued' ) ) {
+            $dynamic_styles = wp_kses( $dynamic_styles, array( '\'', '\"' ) );
+            $dynamic_styles = str_replace( '&gt;', '>', $dynamic_styles );
+
+            $dynamic_styles_inline_style = apply_filters( 'vpf_enqueue_dynamic_styles_inline_style', ! self::$head_css_included, $dynamic_styles, $controls_css_handle );
+
+            // Enqueue custom CSS.
+            if ( $dynamic_styles_inline_style ) {
+                wp_register_style( $controls_css_handle, false, array(), '2.15.6' );
+                wp_enqueue_style( $controls_css_handle );
+                wp_add_inline_style( $controls_css_handle, $dynamic_styles ? $dynamic_styles : ' ' );
+
+                // Enqueue JS instead of CSS when rendering in <body> to prevent W3C errors.
+            } elseif ( ! wp_script_is( $controls_css_handle, 'enqueued' ) ) {
+                wp_register_script( $controls_css_handle, false, array(), '2.15.6', true );
+                wp_enqueue_script( $controls_css_handle );
+                wp_add_inline_script(
+                    $controls_css_handle,
+                    '(function(){
+                        var styleTag = document.createElement("style");
+                        styleTag.id = "' . esc_attr( $controls_css_handle ) . '-inline-css";
+                        styleTag.innerHTML = "' . preg_replace( "/[\r\n]+/", ' ', ( $dynamic_styles ? $dynamic_styles : ' ' ) ) . '";
+                        document.body.appendChild(styleTag);
+                    }());'
+                );
+            }
+        }
 
         self::store_used_assets( $controls_css_handle, true, 'style' );
 
@@ -348,8 +379,8 @@ class Visual_Portfolio_Assets {
             // Add legacy swiper version in order to support Elementor plugin.
             // https://wordpress.org/support/topic/visual-portfolio-elementor-issue/.
             if ( class_exists( '\Elementor\Plugin' ) ) {
-                wp_register_style( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper-5-4-5/swiper.min.css', array(), '5.4.5' );
-                wp_register_script( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper-5-4-5/swiper.min.js', array(), '5.4.5', true );
+                wp_register_style( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper-5-3-6/swiper.min.css', array(), '5.3.6' );
+                wp_register_script( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper-5-3-6/swiper.min.js', array(), '5.3.6', true );
             } else {
                 wp_register_style( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper/swiper-bundle.min.css', array(), '6.3.2' );
                 wp_register_script( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper/swiper-bundle.min.js', array(), '6.3.2', true );
@@ -365,7 +396,7 @@ class Visual_Portfolio_Assets {
         // LazySizes.
         if ( apply_filters( 'vpf_enqueue_plugin_lazysizes', true ) ) {
             wp_register_script( 'lazysizes-object-fit-cover', visual_portfolio()->plugin_url . 'assets/js/lazysizes-object-fit-cover.min.js', array(), '4.1.0', true );
-            wp_register_script( 'lazysizes-config', visual_portfolio()->plugin_url . 'assets/js/lazysizes-cfg.min.js', array(), '2.10.5', true );
+            wp_register_script( 'lazysizes-config', visual_portfolio()->plugin_url . 'assets/js/lazysizes-cfg.min.js', array(), '2.15.6', true );
             wp_register_script( 'lazysizes', visual_portfolio()->plugin_url . 'assets/vendor/lazysizes/lazysizes.min.js', array( 'lazysizes-object-fit-cover', 'lazysizes-config' ), '5.2.2', true );
         }
 
@@ -413,7 +444,7 @@ class Visual_Portfolio_Assets {
         );
 
         foreach ( $vp_styles as $name => $data ) {
-            wp_register_style( $name, visual_portfolio()->plugin_url . $data[0], $data[1], '2.10.5' );
+            wp_register_style( $name, visual_portfolio()->plugin_url . $data[0], $data[1], '2.15.6' );
             wp_style_add_data( $name, 'rtl', 'replace' );
             wp_style_add_data( $name, 'suffix', '.min' );
         }
@@ -531,7 +562,7 @@ class Visual_Portfolio_Assets {
         );
 
         foreach ( $vp_scripts as $name => $data ) {
-            wp_register_script( $name, visual_portfolio()->plugin_url . $data[0], $data[1], '2.10.5', true );
+            wp_register_script( $name, visual_portfolio()->plugin_url . $data[0], $data[1], '2.15.6', true );
         }
 
         do_action( 'vpf_after_assets_register' );
@@ -567,7 +598,8 @@ class Visual_Portfolio_Assets {
     public function localize_global_data() {
         $data = array(
             '__'                   => array(
-                'couldnt_retrieve_vp'  => esc_attr__( 'Couldn\'t retrieve Visual Portfolio ID.', 'visual-portfolio' ),
+                // translators: %s - plugin name.
+                'couldnt_retrieve_vp'  => sprintf( __( 'Couldn\'t retrieve %s ID.', 'visual-portfolio' ), visual_portfolio()->plugin_name ),
 
                 'pswp_close'           => esc_attr__( 'Close (Esc)', 'visual-portfolio' ),
                 'pswp_share'           => esc_attr__( 'Share', 'visual-portfolio' ),
@@ -635,6 +667,8 @@ class Visual_Portfolio_Assets {
     public function wp_enqueue_head_assets() {
         self::enqueue_stored_assets( 'style' );
         self::enqueue_stored_assets( 'template_style' );
+
+        self::$head_css_included = true;
     }
 
     /**

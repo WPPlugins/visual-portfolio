@@ -21,15 +21,16 @@ class Visual_Portfolio_3rd_Avada {
             return;
         }
 
-        $current_theme = wp_get_theme();
         $avada_options = get_option( 'fusion_options' );
 
-        if ( 'Avada' !== $current_theme->get( 'Name' ) || ! isset( $avada_options['lazy_load'] ) || 'avada' !== $avada_options['lazy_load'] ) {
+        // Important - Avada folder is in uppercase, this is not a mistake.
+        if ( 'Avada' !== get_template() || ! isset( $avada_options['lazy_load'] ) || 'avada' !== $avada_options['lazy_load'] ) {
             return;
         }
 
         // Disable our lazyload if Avada's lazyload used.
         add_filter( 'vpf_images_lazyload', '__return_false' );
+        add_filter( 'vpf_enqueue_plugin_lazysizes', '__return_false' );
     }
 }
 
