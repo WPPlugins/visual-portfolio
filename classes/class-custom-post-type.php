@@ -14,11 +14,29 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Visual_Portfolio_Custom_Post_Type {
     /**
+     * Option of register portfolio post type.
+     *
+     * @deprecated deprecated since version 2.17.1
+     * @var string
+     */
+    public static $register_portfolio_post_type = true;
+
+    /**
+     * Menu slug.
+     *
+     * @deprecated deprecated since version 2.17.1
+     * @var string
+     */
+    public static $menu_slug = 'edit.php?post_type=portfolio';
+
+    /**
      * Visual_Portfolio_Custom_Post_Type constructor.
      */
     public function __construct() {
         // custom post types.
-        add_action( 'init', array( $this, 'add_custom_post_type' ) );
+        // We have to use priority < 10 to add compatibility for 'post-terms' block.
+        // @link https://github.com/WordPress/gutenberg/blob/7880f08f57ac9275c21129d1f7e1f56af40bea87/packages/block-library/src/post-terms/index.php#L61-L110.
+        add_action( 'init', array( $this, 'add_custom_post_type' ), 9 );
         add_action( 'restrict_manage_posts', array( $this, 'filter_custom_post_by_taxonomies' ), 10 );
 
         // custom post roles.
@@ -57,6 +75,38 @@ class Visual_Portfolio_Custom_Post_Type {
 
         // show admin menu dropdown with available portfolios on the current page.
         add_action( 'wp_before_admin_bar_render', array( $this, 'wp_before_admin_bar_render' ) );
+
+        // add backward compatibility with old Pro version.
+        add_action( 'init', array( __CLASS__, 'set_settings_of_register_portfolio_post_type' ) );
+    }
+
+    /**
+     * Set settings of register portfolio post type.
+     *
+     * @deprecated deprecated since version 2.17.1
+     * @return void
+     */
+    public static function set_settings_of_register_portfolio_post_type() {
+        self::$register_portfolio_post_type = Visual_Portfolio_Settings::get_option( 'register_portfolio_post_type', 'vp_general' );
+        self::$menu_slug                    = self::$register_portfolio_post_type ? 'edit.php?post_type=portfolio' : 'visual-portfolio-settings';
+    }
+
+    /**
+     * Get menu slug.
+     *
+     * @return string
+     */
+    public static function get_menu_slug() {
+        return self::portfolio_post_type_is_registered() ? 'edit.php?post_type=portfolio' : 'visual-portfolio-settings';
+    }
+
+    /**
+     * Return true if portfolio post type is registered.
+     *
+     * @return bool
+     */
+    public static function portfolio_post_type_is_registered() {
+        return Visual_Portfolio_Settings::get_option( 'register_portfolio_post_type', 'vp_general' );
     }
 
     /**
@@ -68,98 +118,101 @@ class Visual_Portfolio_Custom_Post_Type {
         $permalinks  = Visual_Portfolio_Archive_Mapping::get_permalink_structure( true );
 
         // portfolio items post type.
-        register_post_type(
-            'portfolio',
-            array(
-                'labels'             => array(
-                    'name'               => _x( 'Portfolio Items', 'Post Type General Name', 'visual-portfolio' ),
-                    'singular_name'      => _x( 'Portfolio Item', 'Post Type Singular Name', 'visual-portfolio' ),
-                    'menu_name'          => visual_portfolio()->plugin_name,
-                    'parent_item_colon'  => __( 'Parent Portfolio Item', 'visual-portfolio' ),
-                    'all_items'          => __( 'Portfolio Items', 'visual-portfolio' ),
-                    'view_item'          => __( 'View Portfolio Item', 'visual-portfolio' ),
-                    'add_new_item'       => __( 'Add New Portfolio Item', 'visual-portfolio' ),
-                    'add_new'            => __( 'Add New', 'visual-portfolio' ),
-                    'edit_item'          => __( 'Edit Portfolio Item', 'visual-portfolio' ),
-                    'update_item'        => __( 'Update Portfolio Item', 'visual-portfolio' ),
-                    'search_items'       => __( 'Search Portfolio Item', 'visual-portfolio' ),
-                    'not_found'          => __( 'Not Found', 'visual-portfolio' ),
-                    'not_found_in_trash' => __( 'Not found in Trash', 'visual-portfolio' ),
-                ),
-                'public'             => true,
-                'publicly_queryable' => true,
-                'has_archive'        => $custom_slug,
-                'show_ui'            => true,
+        if ( self::portfolio_post_type_is_registered() ) {
+            register_post_type(
+                'portfolio',
+                array(
+                    'labels'             => array(
+                        'name'               => _x( 'Portfolio Items', 'Post Type General Name', 'visual-portfolio' ),
+                        'singular_name'      => _x( 'Portfolio Item', 'Post Type Singular Name', 'visual-portfolio' ),
+                        'menu_name'          => visual_portfolio()->plugin_name,
+                        'parent_item_colon'  => __( 'Parent Portfolio Item', 'visual-portfolio' ),
+                        'all_items'          => __( 'Portfolio Items', 'visual-portfolio' ),
+                        'view_item'          => __( 'View Portfolio Item', 'visual-portfolio' ),
+                        'add_new_item'       => __( 'Add New Portfolio Item', 'visual-portfolio' ),
+                        'add_new'            => __( 'Add New', 'visual-portfolio' ),
+                        'edit_item'          => __( 'Edit Portfolio Item', 'visual-portfolio' ),
+                        'update_item'        => __( 'Update Portfolio Item', 'visual-portfolio' ),
+                        'search_items'       => __( 'Search Portfolio Item', 'visual-portfolio' ),
+                        'not_found'          => __( 'Not Found', 'visual-portfolio' ),
+                        'not_found_in_trash' => __( 'Not found in Trash', 'visual-portfolio' ),
+                    ),
+                    'public'             => true,
+                    'publicly_queryable' => true,
+                    'has_archive'        => $custom_slug,
+                    'show_ui'            => true,
 
-                // adding to custom menu manually.
-                'show_in_menu'       => true,
-                'show_in_admin_bar'  => true,
-                'show_in_rest'       => true,
-                'menu_icon'          => 'dashicons-visual-portfolio',
-                'taxonomies'         => array(
-                    'portfolio_category',
-                    'portfolio_tag',
-                ),
-                'map_meta_cap'       => true,
-                'capability_type'    => 'portfolio',
-                'rewrite'            => array(
-                    'slug'       => $permalinks['portfolio_base'],
-                    'with_front' => false,
-                ),
-                'supports'           => array(
-                    'title',
-                    'editor',
-                    'author',
-                    'thumbnail',
-                    'comments',
-                    'revisions',
-                    'excerpt',
-                    'post-formats',
-                    'page-attributes',
-                ),
-            )
-        );
+                    // adding to custom menu manually.
+                    'show_in_menu'       => true,
+                    'show_in_admin_bar'  => true,
+                    'show_in_rest'       => true,
+                    'menu_icon'          => 'dashicons-visual-portfolio',
+                    'taxonomies'         => array(
+                        'portfolio_category',
+                        'portfolio_tag',
+                    ),
+                    'map_meta_cap'       => true,
+                    'capability_type'    => 'portfolio',
+                    'rewrite'            => array(
+                        'slug'       => $permalinks['portfolio_base'],
+                        'with_front' => false,
+                    ),
+                    'supports'           => array(
+                        'title',
+                        'editor',
+                        'author',
+                        'thumbnail',
+                        'comments',
+                        'revisions',
+                        'excerpt',
+                        'post-formats',
+                        'page-attributes',
+                        'custom-fields',
+                    ),
+                )
+            );
 
-        register_taxonomy(
-            'portfolio_category',
-            'portfolio',
-            array(
-                'label'              => esc_html__( 'Portfolio Categories', 'visual-portfolio' ),
-                'labels'             => array(
-                    'menu_name' => esc_html__( 'Categories', 'visual-portfolio' ),
-                ),
-                'rewrite'            => array(
-                    'slug' => $permalinks['category_base'],
-                ),
-                'hierarchical'       => true,
-                'publicly_queryable' => true,
-                'show_in_nav_menus'  => true,
-                'show_in_rest'       => true,
-                'show_admin_column'  => true,
-                'map_meta_cap'       => true,
-                'capability_type'    => 'portfolio',
-            )
-        );
-        register_taxonomy(
-            'portfolio_tag',
-            'portfolio',
-            array(
-                'label'              => esc_html__( 'Portfolio Tags', 'visual-portfolio' ),
-                'labels'             => array(
-                    'menu_name' => esc_html__( 'Tags', 'visual-portfolio' ),
-                ),
-                'rewrite'            => array(
-                    'slug' => $permalinks['tag_base'],
-                ),
-                'hierarchical'       => false,
-                'publicly_queryable' => true,
-                'show_in_nav_menus'  => true,
-                'show_in_rest'       => true,
-                'show_admin_column'  => true,
-                'map_meta_cap'       => true,
-                'capability_type'    => 'portfolio',
-            )
-        );
+            register_taxonomy(
+                'portfolio_category',
+                'portfolio',
+                array(
+                    'label'              => esc_html__( 'Portfolio Categories', 'visual-portfolio' ),
+                    'labels'             => array(
+                        'menu_name' => esc_html__( 'Categories', 'visual-portfolio' ),
+                    ),
+                    'rewrite'            => array(
+                        'slug' => $permalinks['category_base'],
+                    ),
+                    'hierarchical'       => true,
+                    'publicly_queryable' => true,
+                    'show_in_nav_menus'  => true,
+                    'show_in_rest'       => true,
+                    'show_admin_column'  => true,
+                    'map_meta_cap'       => true,
+                    'capability_type'    => 'portfolio',
+                )
+            );
+            register_taxonomy(
+                'portfolio_tag',
+                'portfolio',
+                array(
+                    'label'              => esc_html__( 'Portfolio Tags', 'visual-portfolio' ),
+                    'labels'             => array(
+                        'menu_name' => esc_html__( 'Tags', 'visual-portfolio' ),
+                    ),
+                    'rewrite'            => array(
+                        'slug' => $permalinks['tag_base'],
+                    ),
+                    'hierarchical'       => false,
+                    'publicly_queryable' => true,
+                    'show_in_nav_menus'  => true,
+                    'show_in_rest'       => true,
+                    'show_admin_column'  => true,
+                    'map_meta_cap'       => true,
+                    'capability_type'    => 'portfolio',
+                )
+            );
+        }
 
         // portfolio lists post type.
         register_post_type(
@@ -185,7 +238,7 @@ class Visual_Portfolio_Custom_Post_Type {
                 'show_ui'         => true,
 
                 // adding to custom menu manually.
-                'show_in_menu'    => 'edit.php?post_type=portfolio',
+                'show_in_menu'    => self::get_menu_slug(),
                 'show_in_rest'    => true,
                 'map_meta_cap'    => true,
                 'capability_type' => 'vp_list',
@@ -236,7 +289,7 @@ class Visual_Portfolio_Custom_Post_Type {
                 printf(
                     '<option value="%1$s" %2$s>%3$s (%4$s)</option>',
                     esc_attr( $term->slug ),
-                    // phpcs:ignore
+                    // phpcs:ignore WordPress.Security.NonceVerification
                     isset( $_GET[ $taxonomy_slug ] ) && $_GET[ $taxonomy_slug ] === $term->slug ? ' selected="selected"' : '',
                     esc_html( $term->name ),
                     esc_html( $term->count )
@@ -256,7 +309,7 @@ class Visual_Portfolio_Custom_Post_Type {
 
         global $wp_version;
 
-        $check_string = 'Plugin: 2.15.6 WP: ' . $wp_version;
+        $check_string = 'Plugin: 2.22.0 WP: ' . $wp_version;
 
         if ( get_option( 'visual_portfolio_updated_caps' ) === $check_string ) {
             return;
@@ -397,36 +450,41 @@ class Visual_Portfolio_Custom_Post_Type {
         }
 
         ?>
-        <div class="notice notice-info vpf-saved-layouts-notice">
-            <h2>
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                <?php echo esc_html__( 'When to use Saved Layouts', 'visual-portfolio' ); ?>
-            </h2>
-            <p>
-                <?php
-                echo wp_kses_post(
-                    sprintf(
-                        // translators: %1$s - url to documentation.
-                        // translators: %2$s - plugin name.
-                        __( 'If you are using the Gutenberg page builder for your pages and posts, you should <strong>avoid using Saved Layouts</strong>. See here more info about <a href="%1$s" target="_blank">%2$s Blocks</a>.', 'visual-portfolio' ),
-                        'https://visualportfolio.co/documentation/portfolio-blocks/',
-                        visual_portfolio()->plugin_name
-                    )
-                );
-                ?>
-            </p>
-            <p>
-                <?php
-                // translators: %s - url to documentation.
-                echo wp_kses_post( sprintf( __( 'To reuse blocks, you can use the built-in Gutenberg feature - <a href="%s" target="_blank">Reusable Blocks</a>.', 'visual-portfolio' ), 'https://www.wpbeginner.com/beginners-guide/how-to-create-a-reusable-block-in-wordpress/' ) );
-                ?>
-            </p>
-            <p>
-                <?php
-                // translators: %s - url to documentation.
-                echo wp_kses_post( sprintf( __( 'Saved Layouts may be only used for 3rd-party builders only (such as Elementor, WPBakery Page Builder, etc), <a href="%s" target="_blank">read more info in documentation</a>. Since WordPress moved from Shortcodes to Blocks system, we prepared for you advanced blocks.', 'visual-portfolio' ), 'https://visualportfolio.co/documentation/saved-layouts-and-shortcodes/' ) );
-                ?>
-            </p>
+        <div class="notice notice-info vpf-admin-notice">
+            <div class="vpf-admin-notice-icon">
+                <i class="dashicons-visual-portfolio"></i>
+            </div>
+            <div class="vpf-admin-notice-content">
+                <h3>
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <?php echo esc_html__( 'When to use Saved Layouts', 'visual-portfolio' ); ?>
+                </h3>
+                <p>
+                    <?php
+                    echo wp_kses_post(
+                        sprintf(
+                            // translators: %1$s - url to documentation.
+                            // translators: %2$s - plugin name.
+                            __( 'If you are using the Gutenberg page builder for your pages and posts, you should <strong>avoid using Saved Layouts</strong>. See here more info about <a href="%1$s" target="_blank">%2$s Blocks</a>.', 'visual-portfolio' ),
+                            'https://visualportfolio.co/docs/portfolio-blocks/',
+                            visual_portfolio()->plugin_name
+                        )
+                    );
+                    ?>
+                </p>
+                <p>
+                    <?php
+                    // translators: %s - url to documentation.
+                    echo wp_kses_post( sprintf( __( 'To reuse blocks, you can use the built-in Gutenberg feature - <a href="%s" target="_blank">Reusable Blocks</a>.', 'visual-portfolio' ), 'https://www.wpbeginner.com/beginners-guide/how-to-create-a-reusable-block-in-wordpress/' ) );
+                    ?>
+                </p>
+                <p>
+                    <?php
+                    // translators: %s - url to documentation.
+                    echo wp_kses_post( sprintf( __( 'Saved Layouts may be only used for 3rd-party builders (such as Elementor, WPBakery Page Builder, etc.), <a href="%s" target="_blank">read more info in documentation</a>. Since WordPress moved from Shortcodes to Blocks system, we prepared for you advanced blocks.', 'visual-portfolio' ), 'https://visualportfolio.co/docs/saved-layouts-and-shortcodes/' ) );
+                    ?>
+                </p>
+            </div>
         </div>
         <?php
     }
@@ -478,8 +536,7 @@ class Visual_Portfolio_Custom_Post_Type {
                 }
 
                 echo '<a href="' . esc_url( get_edit_post_link() ) . '" class="vp-portfolio-list__icon">';
-                // phpcs:ignore
-                echo $icon;
+                echo wp_kses( $icon, 'vp_svg' );
                 echo '</a>';
             }
         }
@@ -506,12 +563,12 @@ class Visual_Portfolio_Custom_Post_Type {
                 'social-stream' => esc_html__( 'Social', 'visual-portfolio' ),
             );
 
-            // phpcs:ignore
-            $selected_layout = isset( $_GET['vp_layout'] ) ? $_GET['vp_layout'] : '';
-            // phpcs:ignore
-            $selected_items_style = isset( $_GET['vp_items_style'] ) ? $_GET['vp_items_style'] : '';
-            // phpcs:ignore
-            $selected_content_source = isset( $_GET['vp_content_source'] ) ? $_GET['vp_content_source'] : '';
+            // phpcs:ignore WordPress.Security.NonceVerification
+            $selected_layout = isset( $_GET['vp_layout'] ) ? sanitize_text_field( wp_unslash( $_GET['vp_layout'] ) ) : '';
+            // phpcs:ignore WordPress.Security.NonceVerification
+            $selected_items_style = isset( $_GET['vp_items_style'] ) ? sanitize_text_field( wp_unslash( $_GET['vp_items_style'] ) ) : '';
+            // phpcs:ignore WordPress.Security.NonceVerification
+            $selected_content_source = isset( $_GET['vp_content_source'] ) ? sanitize_text_field( wp_unslash( $_GET['vp_content_source'] ) ) : '';
 
             ?>
             <select name="vp_layout" id="filter-by-vp_layout">
@@ -561,12 +618,12 @@ class Visual_Portfolio_Custom_Post_Type {
         if ( 'edit.php' === $pagenow && isset( $q_vars['post_type'] ) && 'vp_lists' === $q_vars['post_type'] ) {
             $meta_query = array();
 
-            // phpcs:ignore
-            $filter_layout = isset( $_GET['vp_layout'] ) ? $_GET['vp_layout'] : '';
-            // phpcs:ignore
-            $filter_items_style = isset( $_GET['vp_items_style'] ) ? $_GET['vp_items_style'] : '';
-            // phpcs:ignore
-            $filter_content_source = isset( $_GET['vp_content_source'] ) ? $_GET['vp_content_source'] : '';
+            // phpcs:ignore WordPress.Security.NonceVerification
+            $filter_layout = isset( $_GET['vp_layout'] ) ? sanitize_text_field( wp_unslash( $_GET['vp_layout'] ) ) : '';
+            // phpcs:ignore WordPress.Security.NonceVerification
+            $filter_items_style = isset( $_GET['vp_items_style'] ) ? sanitize_text_field( wp_unslash( $_GET['vp_items_style'] ) ) : '';
+            // phpcs:ignore WordPress.Security.NonceVerification
+            $filter_content_source = isset( $_GET['vp_content_source'] ) ? sanitize_text_field( wp_unslash( $_GET['vp_content_source'] ) ) : '';
 
             if ( $filter_layout ) {
                 $meta_query[] = array(
@@ -588,7 +645,7 @@ class Visual_Portfolio_Custom_Post_Type {
             }
 
             if ( ! empty( $meta_query ) ) {
-                // phpcs:ignore
+                // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
                 $q_vars['meta_query'] = $meta_query;
             }
         }
@@ -723,15 +780,20 @@ class Visual_Portfolio_Custom_Post_Type {
      */
     public function admin_menu() {
         // Remove Add New submenu item.
-        remove_submenu_page( 'edit.php?post_type=portfolio', 'post-new.php?post_type=portfolio' );
+        remove_submenu_page( self::get_menu_slug(), 'post-new.php?post_type=portfolio' );
 
         // Documentation menu link.
         add_submenu_page(
-            'edit.php?post_type=portfolio',
+            self::get_menu_slug(),
             esc_html__( 'Documentation', 'visual-portfolio' ),
             esc_html__( 'Documentation', 'visual-portfolio' ),
             'manage_options',
-            'https://visualportfolio.co/documentation/getting-started/?utm_source=plugin&utm_medium=admin_menu&utm_campaign=docs&utm_content=2.15.6'
+            Visual_Portfolio_Admin::get_plugin_site_url(
+                array(
+                    'sub_path'     => 'docs/getting-started',
+                    'utm_campaign' => 'docs',
+                )
+            )
         );
     }
 
@@ -743,7 +805,7 @@ class Visual_Portfolio_Custom_Post_Type {
     public function add_proofing_admin_menu() {
         // Proofing menu link.
         add_submenu_page(
-            'edit.php?post_type=portfolio',
+            self::get_menu_slug(),
             esc_html__( 'Proofing', 'visual-portfolio' ),
             esc_html__( 'Proofing', 'visual-portfolio' ),
             'manage_options',
@@ -757,26 +819,32 @@ class Visual_Portfolio_Custom_Post_Type {
      * Render of proofing page.
      */
     public function go_proofing_pro_page() {
-        // phpcs:ignore
+        // phpcs:ignore WordPress.Security.NonceVerification
         if ( ! isset( $_GET['page'] ) || empty( $_GET['page'] ) ) {
             return;
         }
 
-        // phpcs:ignore
+        // phpcs:ignore WordPress.Security.NonceVerification
         if ( 'vpf_proofing_page' === $_GET['page'] ) {
+            $pro_url = Visual_Portfolio_Admin::get_plugin_site_url(
+                array(
+                    'utm_medium'   => 'settings_page',
+                    'utm_campaign' => 'proofing',
+                )
+            );
             ?>
             <table class="form-table" role="presentation">
                 <tbody>
                     <tr class="pro_info vpf-setting-type-html">
                         <td>
-                            <div class="vpf-settings-info-pro">
+                            <div class="vpf-pro-note vpf-settings-info-pro">
                                 <h3>
-                                    <?php echo esc_html__( 'Pro Feature', 'visual-portfolio' ); ?>
+                                    <?php echo esc_html__( 'Premium Only', 'visual-portfolio' ); ?>
                                 </h3>
                                 <div>
                                     <p><?php echo esc_html__( 'Send a collection of photographs to your client for approval.', 'visual-portfolio' ); ?></p>
-                                    <a class="vpf-settings-info-pro-button" target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/pro/?utm_source=plugin&amp;utm_medium=settings_page&amp;utm_campaign=proofing&amp;utm_content=2.15.6">
-                                    <?php echo esc_html__( 'Read More', 'visual-portfolio' ); ?>
+                                    <a class="vpf-pro-note-button" target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( $pro_url ); ?>">
+                                    <?php echo esc_html__( 'Go Pro', 'visual-portfolio' ); ?>
                                     </a>
                                 </div>
                             </div>

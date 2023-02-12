@@ -24,8 +24,11 @@ class Visual_Portfolio_Admin {
 
         // Pro link.
         add_filter( 'plugin_action_links_' . visual_portfolio()->plugin_basename, array( $this, 'add_go_pro_link_plugins_page' ) );
-        add_action( 'admin_init', array( $this, 'go_pro_redirect' ) );
         add_action( 'admin_menu', array( $this, 'pro_admin_menu' ), 12 );
+        add_action( 'admin_menu', array( $this, 'add_menu_if_portfolio_post_type_unregistered' ), 7 );
+
+        // Add Pro links to menu.
+        add_action( 'admin_menu', array( $this, 'add_go_pro_url' ), 100 );
 
         // register controls.
         add_action( 'init', array( $this, 'register_controls' ), 9 );
@@ -37,6 +40,25 @@ class Visual_Portfolio_Admin {
     }
 
     /**
+     * Add hight level Portfolio admin menu if portfolio post type unregistered.
+     *
+     * @return void
+     */
+    public function add_menu_if_portfolio_post_type_unregistered() {
+        if ( ! Visual_Portfolio_Custom_Post_Type::portfolio_post_type_is_registered() ) {
+            add_menu_page(
+                visual_portfolio()->plugin_name,
+                visual_portfolio()->plugin_name,
+                'manage_options',
+                'visual-portfolio-settings',
+                array( 'Visual_Portfolio_Settings', 'print_settings_page' ),
+                'dashicons-visual-portfolio',
+                25
+            );
+        }
+    }
+
+    /**
      * Enqueue styles and scripts
      */
     public function admin_enqueue_scripts() {
@@ -44,9 +66,9 @@ class Visual_Portfolio_Admin {
             'nonce' => wp_create_nonce( 'vp-ajax-nonce' ),
         );
 
-        wp_enqueue_script( 'visual-portfolio-admin', visual_portfolio()->plugin_url . 'assets/admin/js/script.min.js', array( 'jquery', 'wp-data' ), '2.15.6', true );
+        wp_enqueue_script( 'visual-portfolio-admin', visual_portfolio()->plugin_url . 'assets/admin/js/script.min.js', array( 'jquery', 'wp-data' ), '2.22.0', true );
         wp_localize_script( 'visual-portfolio-admin', 'VPAdminVariables', $data_init );
-        wp_enqueue_style( 'visual-portfolio-admin', visual_portfolio()->plugin_url . 'assets/admin/css/style.min.css', array(), '2.15.6' );
+        wp_enqueue_style( 'visual-portfolio-admin', visual_portfolio()->plugin_url . 'assets/admin/css/style.min.css', array(), '2.22.0' );
         wp_style_add_data( 'visual-portfolio-admin', 'rtl', 'replace' );
         wp_style_add_data( 'visual-portfolio-admin', 'suffix', '.min' );
     }
@@ -60,8 +82,8 @@ class Visual_Portfolio_Admin {
         );
 
         if ( 'vp_lists' === get_post_type() ) {
-            wp_enqueue_script( 'visual-portfolio-saved-layouts', visual_portfolio()->plugin_url . 'gutenberg/layouts-editor.min.js', array( 'jquery' ), '2.15.6', true );
-            wp_enqueue_style( 'visual-portfolio-saved-layouts', visual_portfolio()->plugin_url . 'gutenberg/layouts-editor.min.css', array(), '2.15.6' );
+            wp_enqueue_script( 'visual-portfolio-saved-layouts', visual_portfolio()->plugin_url . 'gutenberg/layouts-editor.min.js', array( 'jquery' ), '2.22.0', true );
+            wp_enqueue_style( 'visual-portfolio-saved-layouts', visual_portfolio()->plugin_url . 'gutenberg/layouts-editor.min.css', array(), '2.22.0' );
             wp_style_add_data( 'visual-portfolio-saved-layouts', 'rtl', 'replace' );
             wp_style_add_data( 'visual-portfolio-saved-layouts', 'suffix', '.min' );
 
@@ -113,10 +135,17 @@ class Visual_Portfolio_Admin {
 
         $screen = get_current_screen();
 
+        $is_settings = ( isset( $screen->post_type ) && isset( $screen->id ) && 'toplevel_page_visual-portfolio-settings' === $screen->id ) ? true : false;
+
         // Determine if the current page being viewed is "Lazy Blocks" related.
         if (
             ! isset( $screen->post_type ) ||
-            ( 'portfolio' !== $screen->post_type && 'vp_lists' !== $screen->post_type && 'vp_proofing' !== $screen->post_type ) ||
+            (
+                'portfolio' !== $screen->post_type &&
+                'vp_lists' !== $screen->post_type &&
+                'vp_proofing' !== $screen->post_type &&
+                ! $is_settings
+            ) ||
             ( isset( $screen->is_block_editor ) && $screen->is_block_editor() )
         ) {
             return;
@@ -124,7 +153,7 @@ class Visual_Portfolio_Admin {
 
         global $submenu, $submenu_file, $plugin_page;
 
-        $parent_slug = 'edit.php?post_type=portfolio';
+        $parent_slug = Visual_Portfolio_Custom_Post_Type::get_menu_slug();
         $tabs        = array();
 
         // Generate array of navigation items.
@@ -150,6 +179,11 @@ class Visual_Portfolio_Admin {
                 // Convert submenu slug "test" to "$parent_slug&page=test".
                 if ( ! strpos( $sub_item[2], '.php' ) && 0 !== strpos( $sub_item[2], 'https://' ) ) {
                     $tab['url'] = add_query_arg( array( 'page' => $sub_item[2] ), $parent_slug );
+                }
+
+                // Fixed Settings tab url if Portfolio Post Type disabled.
+                if ( 'visual-portfolio-settings' === $parent_slug && 'visual-portfolio-settings' === $sub_item[2] ) {
+                    $tab['url'] = 'admin.php?page=' . $parent_slug;
                 }
 
                 // Detect active state.
@@ -178,8 +212,7 @@ class Visual_Portfolio_Admin {
                     '<a class="vpf-admin-toolbar-tab%s" href="%s">%s</a>',
                     ! empty( $tab['is_active'] ) ? ' is-active' : '',
                     esc_url( $tab['url'] ),
-                    // phpcs:ignore
-                    $tab['text']
+                    wp_kses_post( $tab['text'] )
                 );
             }
             ?>
@@ -198,35 +231,44 @@ class Visual_Portfolio_Admin {
         return array_merge(
             $links,
             array(
-                '<a target="_blank" href="admin.php?page=visual_portfolio_go_pro&utm_medium=plugins_list">' . esc_html__( 'Go Pro', 'visual-portfolio' ) . '</a>',
+                '<a target="_blank" href="' . self::get_plugin_site_url( array( 'utm_medium' => 'plugins_list' ) ) . '">' . esc_html__( 'Go Pro', 'visual-portfolio' ) . '</a>',
             )
         );
     }
 
     /**
-     * Go Pro.
-     * Redirect to the Pro purchase page.
+     * Get URL to main site with UTM tags.
+     *
+     * @param array $args - Arguments of link.
+     * @return string
      */
-    public function go_pro_redirect() {
-        // phpcs:ignore
-        if ( ! isset( $_GET['page'] ) || empty( $_GET['page'] ) ) {
-            return;
+    public static function get_plugin_site_url( $args = array() ) {
+        $args       = array_merge(
+            array(
+                'sub_path'     => 'pricing',
+                'utm_source'   => 'plugin',
+                'utm_medium'   => 'admin_menu',
+                'utm_campaign' => 'go_pro',
+                'utm_content'  => '2.22.0',
+            ),
+            $args
+        );
+        $url        = 'https://visualportfolio.co/';
+        $first_flag = true;
+
+        if ( isset( $args['sub_path'] ) && ! empty( $args['sub_path'] ) ) {
+            $url .= $args['sub_path'] . '/';
         }
 
-        // phpcs:ignore
-        if ( 'visual_portfolio_go_pro' === $_GET['page'] ) {
-            $medium = 'admin_menu';
-
-            // phpcs:ignore
-            if ( isset( $_GET['utm_medium'] ) ) {
-                // phpcs:ignore
-                $medium = $_GET['utm_medium'];
+        foreach ( $args as $key => $value ) {
+            if ( 'sub_path' !== $key && ! empty( $value ) ) {
+                $url       .= ( $first_flag ? '?' : '&' );
+                $url       .= $key . '=' . $value;
+                $first_flag = false;
             }
-
-            // phpcs:ignore
-            wp_redirect( 'https://visualportfolio.co/pro/?utm_source=plugin&utm_medium=' . esc_attr( $medium ) . '&utm_campaign=go_pro&utm_content=2.15.6' );
-            exit();
         }
+
+        return $url;
     }
 
     /**
@@ -236,13 +278,36 @@ class Visual_Portfolio_Admin {
      */
     public function pro_admin_menu() {
         add_submenu_page(
-            'edit.php?post_type=portfolio',
+            Visual_Portfolio_Custom_Post_Type::get_menu_slug(),
             '',
             '<span class="dashicons dashicons-star-filled" style="font-size: 17px"></span> ' . esc_html__( 'Go Pro', 'visual-portfolio' ),
             'manage_options',
-            'visual_portfolio_go_pro',
-            array( $this, 'go_pro_redirect' )
+            'visual_portfolio_go_pro'
         );
+    }
+
+    /**
+     * Add go pro links to admin menu.
+     *
+     * @return void
+     */
+    public function add_go_pro_url() {
+        global $submenu;
+        $menu_slug = Visual_Portfolio_Custom_Post_Type::get_menu_slug();
+
+        if ( ! isset( $submenu[ $menu_slug ] ) ) {
+            return;
+        }
+
+        $plugin_submenu = &$submenu[ $menu_slug ];
+
+        if ( is_array( $plugin_submenu ) && ! empty( $plugin_submenu ) ) {
+            foreach ( $plugin_submenu as $key => $submenu_item ) {
+                if ( 'visual_portfolio_go_pro' === $submenu_item[2] ) {
+                    $plugin_submenu[ $key ][2] = self::get_plugin_site_url( array( 'utm_medium' => 'admin_menu' ) );
+                }
+            }
+        }
     }
 
     /**
@@ -272,11 +337,12 @@ class Visual_Portfolio_Admin {
                          *    Second item 200% width and 25% height
                          */
                         array(
-                            'type'        => 'tiles_selector',
-                            'label'       => esc_html__( 'Tiles Preview', 'visual-portfolio' ),
-                            'name'        => 'type',
-                            'default'     => '3|1,1|',
-                            'options'     => array_merge(
+                            'type'          => 'tiles_selector',
+                            'label'         => esc_html__( 'Tiles Preview', 'visual-portfolio' ),
+                            'name'          => 'type',
+                            'default'       => '3|1,1|',
+                            'reload_iframe' => false,
+                            'options'       => array_merge(
                                 array(
                                     array(
                                         'value' => '1|1,0.5|',
@@ -360,7 +426,7 @@ class Visual_Portfolio_Admin {
                                         'value' => '4|2,1|2,0.5|2,0.5|2,0.5|2,1|2,0.5|',
                                     ),
                                 ),
-                                // phpcs:ignore
+                                // phpcs:ignore Squiz.PHP.CommentedOutCode.Found, Squiz.Commenting.BlockComment.NoEmptyLineBefore
                                 /*
                                  * Example:
                                     array(
@@ -384,19 +450,21 @@ class Visual_Portfolio_Admin {
                     'icon'     => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="7.35714" height="5.35714" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><rect x="11.8929" y="13.8928" width="7.35714" height="5.35715" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><rect x="11.8929" y="0.75" width="7.35714" height="9.35714" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><rect x="0.75" y="9.89285" width="7.35714" height="9.35715" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/></svg>',
                     'controls' => array(
                         array(
-                            'type'    => 'number',
-                            'label'   => esc_html__( 'Columns', 'visual-portfolio' ),
-                            'name'    => 'columns',
-                            'min'     => 1,
-                            'max'     => 5,
-                            'default' => 3,
+                            'type'          => 'number',
+                            'label'         => esc_html__( 'Columns', 'visual-portfolio' ),
+                            'name'          => 'columns',
+                            'min'           => 1,
+                            'max'           => 5,
+                            'default'       => 3,
+                            'reload_iframe' => false,
                         ),
                         array(
-                            'type'    => 'aspect_ratio',
-                            'label'   => esc_html__( 'Images Aspect Ratio', 'visual-portfolio' ),
-                            'name'    => 'images_aspect_ratio',
-                            'default' => '',
-                            'style'   => array(
+                            'type'          => 'aspect_ratio',
+                            'label'         => esc_html__( 'Images Aspect Ratio', 'visual-portfolio' ),
+                            'name'          => 'images_aspect_ratio',
+                            'default'       => '',
+                            'reload_iframe' => false,
+                            'style'         => array(
                                 array(
                                     'element'  => '.vp-portfolio__item-wrap .vp-portfolio__item-img-wrap::before',
                                     'property' => 'padding-top',
@@ -412,19 +480,21 @@ class Visual_Portfolio_Admin {
                     'icon'     => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="7.35714" height="6.5" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><rect x="11.8929" y="13.3214" width="7.35714" height="5.92857" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><rect x="11.8929" y="0.75" width="7.35714" height="9.07143" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><rect x="0.75" y="13.3214" width="7.35714" height="5.92857" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/></svg>',
                     'controls' => array(
                         array(
-                            'type'    => 'number',
-                            'label'   => esc_html__( 'Columns', 'visual-portfolio' ),
-                            'name'    => 'columns',
-                            'min'     => 1,
-                            'max'     => 5,
-                            'default' => 3,
+                            'type'          => 'number',
+                            'label'         => esc_html__( 'Columns', 'visual-portfolio' ),
+                            'name'          => 'columns',
+                            'min'           => 1,
+                            'max'           => 5,
+                            'default'       => 3,
+                            'reload_iframe' => false,
                         ),
                         array(
-                            'type'    => 'aspect_ratio',
-                            'label'   => esc_html__( 'Images Aspect Ratio', 'visual-portfolio' ),
-                            'name'    => 'images_aspect_ratio',
-                            'default' => '',
-                            'style'   => array(
+                            'type'          => 'aspect_ratio',
+                            'label'         => esc_html__( 'Images Aspect Ratio', 'visual-portfolio' ),
+                            'name'          => 'images_aspect_ratio',
+                            'default'       => '',
+                            'reload_iframe' => false,
+                            'style'         => array(
                                 array(
                                     'element'  => '.vp-portfolio__item-wrap .vp-portfolio__item-img-wrap::before',
                                     'property' => 'padding-top',
@@ -440,38 +510,44 @@ class Visual_Portfolio_Admin {
                     'icon'     => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="19.25" width="7.35714" height="5.35714" rx="1.25" transform="rotate(-90 0.75 19.25)" stroke="currentColor" stroke-width="1.5" fill="transparent"/><rect x="13.8929" y="8.10715" width="7.35714" height="5.35714" rx="1.25" transform="rotate(-90 13.8929 8.10715)" stroke="currentColor" stroke-width="1.5" fill="transparent"/><rect x="0.75" y="8.10715" width="7.35714" height="9.35714" rx="1.25" transform="rotate(-90 0.75 8.10715)" stroke="currentColor" stroke-width="1.5" fill="transparent"/><rect x="9.89285" y="19.25" width="7.35714" height="9.35714" rx="1.25" transform="rotate(-90 9.89285 19.25)" stroke="currentColor" stroke-width="1.5" fill="transparent"/></svg>',
                     'controls' => array(
                         array(
-                            'type'    => 'range',
-                            'label'   => esc_html__( 'Row Height', 'visual-portfolio' ),
-                            'name'    => 'row_height',
-                            'min'     => 100,
-                            'max'     => 1000,
-                            'default' => 200,
+                            'type'          => 'range',
+                            'label'         => esc_html__( 'Row Height', 'visual-portfolio' ),
+                            'name'          => 'row_height',
+                            'group'         => 'justified_row_height',
+                            'min'           => 100,
+                            'max'           => 1000,
+                            'default'       => 200,
+                            'reload_iframe' => false,
                         ),
                         array(
-                            'type'    => 'range',
-                            'label'   => esc_html__( 'Row Height Tolerance', 'visual-portfolio' ),
-                            'name'    => 'row_height_tolerance',
-                            'min'     => 0,
-                            'max'     => 1,
-                            'step'    => 0.05,
-                            'default' => 0.25,
+                            'type'          => 'range',
+                            'label'         => esc_html__( 'Row Height Tolerance', 'visual-portfolio' ),
+                            'name'          => 'row_height_tolerance',
+                            'group'         => 'justified_row_height',
+                            'min'           => 0,
+                            'max'           => 1,
+                            'step'          => 0.05,
+                            'default'       => 0.25,
+                            'reload_iframe' => false,
                         ),
                         array(
-                            'type'        => 'range',
-                            'label'       => esc_html__( 'Max Rows Count', 'visual-portfolio' ),
-                            'description' => esc_html__( 'Limit the number of rows to display. 0 means - unlimited.', 'visual-portfolio' ),
-                            'name'        => 'max_rows_count',
-                            'min'         => 0,
-                            'max'         => 50,
-                            'step'        => 1,
-                            'default'     => 0,
+                            'type'          => 'range',
+                            'label'         => esc_html__( 'Max Rows Count', 'visual-portfolio' ),
+                            'description'   => esc_html__( 'Limit the number of rows to display. 0 means - unlimited.', 'visual-portfolio' ),
+                            'name'          => 'max_rows_count',
+                            'min'           => 0,
+                            'max'           => 50,
+                            'step'          => 1,
+                            'default'       => 0,
+                            'reload_iframe' => false,
                         ),
                         array(
-                            'type'    => 'select',
-                            'label'   => esc_html__( 'Last Row Align', 'visual-portfolio' ),
-                            'name'    => 'last_row',
-                            'default' => 'left',
-                            'options' => array(
+                            'type'          => 'select',
+                            'label'         => esc_html__( 'Last Row Align', 'visual-portfolio' ),
+                            'name'          => 'last_row',
+                            'default'       => 'left',
+                            'reload_iframe' => false,
+                            'options'       => array(
                                 'left'   => esc_html__( 'Left', 'visual-portfolio' ),
                                 'center' => esc_html__( 'Center', 'visual-portfolio' ),
                                 'right'  => esc_html__( 'Right', 'visual-portfolio' ),
@@ -487,40 +563,56 @@ class Visual_Portfolio_Admin {
                     'icon'     => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="4.25" y="14.8214" width="11.6429" height="11.5" rx="1.25" transform="rotate(-90 4.25 14.8214)" stroke="currentColor" stroke-width="1.5" fill="transparent"/><path d="M2 4.5V13.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 4.5V13.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8.5" cy="17.25" r="0.75" fill="currentColor"/><circle cx="11.5" cy="17.25" r="0.75" fill="currentColor"/></svg>',
                     'controls' => array(
                         array(
-                            'type'    => 'radio',
-                            'label'   => esc_html__( 'Effect', 'visual-portfolio' ),
-                            'name'    => 'effect',
-                            'default' => 'slide',
-                            'options' => array(
-                                'slide'     => esc_html__( 'Slide', 'visual-portfolio' ),
-                                'coverflow' => esc_html__( 'Coverflow', 'visual-portfolio' ),
-                                'fade'      => esc_html__( 'Fade', 'visual-portfolio' ),
+                            'type'          => 'icons_selector',
+                            'label'         => esc_html__( 'Effect', 'visual-portfolio' ),
+                            'name'          => 'effect',
+                            'default'       => 'slide',
+                            'reload_iframe' => false,
+                            'options'       => array(
+                                'slide' => array(
+                                    'value' => 'slide',
+                                    'title' => esc_html__( 'Slide', 'visual-portfolio' ),
+                                    'icon'  => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_4800_1632)"><rect x="0.75" y="1.75" width="11.5" height="16.5" rx="1.25" stroke="currentColor" stroke-width="1.5"/><rect x="14.75" y="1.75" width="12.5" height="16.5" rx="1.25" stroke="currentColor" stroke-width="1.5"/></g><defs><clipPath id="clip0_4800_1632"><rect width="20" height="20" fill="white"/></clipPath></defs></svg>',
+                                ),
+                                'coverflow' => array(
+                                    'value' => 'coverflow',
+                                    'title' => esc_html__( 'Coverflow', 'visual-portfolio' ),
+                                    'icon'  => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="4.75" y="1.75" width="10.5" height="16.5" rx="1.25" stroke="currentColor" stroke-width="1.5"/><path d="M17.3 16.125L19.3 17V3L17.3 3.875" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.7 16.125L0.699997 17V3L2.7 3.875" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+                                ),
+                                'fade' => array(
+                                    'value' => 'fade',
+                                    'title' => esc_html__( 'Fade', 'visual-portfolio' ),
+                                    'icon'  => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4.91702 10.75C4.69616 10.7505 4.48449 10.8384 4.32823 10.9945C4.17196 11.1506 4.08381 11.3622 4.08302 11.583C4.08302 12.042 4.45802 12.417 4.91702 12.417C5.13787 12.4162 5.34944 12.3281 5.50552 12.1718C5.66159 12.0155 5.74949 11.8039 5.75002 11.583C5.74923 11.3623 5.66121 11.1509 5.50517 10.9949C5.34912 10.8388 5.1377 10.7508 4.91702 10.75V10.75ZM4.91702 14.083C4.69599 14.0835 4.48417 14.1716 4.32788 14.3279C4.17159 14.4842 4.08355 14.696 4.08302 14.917C4.08302 15.375 4.45802 15.75 4.91702 15.75C5.1377 15.7492 5.34912 15.6612 5.50517 15.5052C5.66121 15.3491 5.74923 15.1377 5.75002 14.917C5.74949 14.6962 5.66159 14.4845 5.50552 14.3282C5.34944 14.172 5.13787 14.0838 4.91702 14.083V14.083ZM4.91702 7.41702C4.69616 7.41755 4.48449 7.50545 4.32823 7.66152C4.17196 7.8176 4.08381 8.02916 4.08302 8.25002C4.08302 8.70802 4.45802 9.08302 4.91702 9.08302C5.1377 9.08223 5.34912 8.99421 5.50517 8.83817C5.66121 8.68212 5.74923 8.4707 5.75002 8.25002C5.74923 8.02934 5.66121 7.81792 5.50517 7.66187C5.34912 7.50583 5.1377 7.41781 4.91702 7.41702V7.41702ZM2.41702 7.83302C2.36211 7.83249 2.30764 7.84291 2.25681 7.86367C2.20598 7.88444 2.15979 7.91514 2.12097 7.95396C2.08214 7.99279 2.05144 8.03898 2.03067 8.08981C2.00991 8.14064 1.99949 8.19511 2.00002 8.25002C2.00002 8.48302 2.18302 8.66702 2.41702 8.66702C2.47185 8.66742 2.5262 8.6569 2.57692 8.63607C2.62764 8.61525 2.6737 8.58453 2.71242 8.54571C2.75115 8.5069 2.78175 8.46076 2.80246 8.40999C2.82316 8.35923 2.83355 8.30484 2.83302 8.25002C2.83355 8.19519 2.82316 8.14081 2.80246 8.09004C2.78175 8.03928 2.75115 7.99314 2.71242 7.95432C2.6737 7.91551 2.62764 7.88479 2.57692 7.86397C2.5262 7.84314 2.47185 7.83262 2.41702 7.83302V7.83302ZM4.91702 4.08302C4.69599 4.08355 4.48417 4.17159 4.32788 4.32788C4.17159 4.48417 4.08355 4.69599 4.08302 4.91702C4.08302 5.37502 4.45802 5.75002 4.91702 5.75002C5.1377 5.74923 5.34912 5.66121 5.50517 5.50517C5.66121 5.34912 5.74923 5.1377 5.75002 4.91702C5.74949 4.69616 5.66159 4.48449 5.50552 4.32823C5.34944 4.17196 5.13787 4.08381 4.91702 4.08302V4.08302ZM17.417 8.66702C17.4718 8.66742 17.5262 8.6569 17.5769 8.63607C17.6276 8.61525 17.6737 8.58453 17.7124 8.54571C17.7511 8.5069 17.7818 8.46076 17.8025 8.40999C17.8232 8.35923 17.8336 8.30484 17.833 8.25002C17.8336 8.19519 17.8232 8.14081 17.8025 8.09004C17.7818 8.03928 17.7511 7.99314 17.7124 7.95432C17.6737 7.91551 17.6276 7.88479 17.5769 7.86397C17.5262 7.84314 17.4718 7.83262 17.417 7.83302C17.3621 7.83249 17.3076 7.84291 17.2568 7.86367C17.206 7.88444 17.1598 7.91514 17.121 7.95396C17.0821 7.99279 17.0514 8.03898 17.0307 8.08981C17.0099 8.14064 16.9995 8.19511 17 8.25002C17 8.48302 17.183 8.66702 17.417 8.66702ZM11.583 5.75002C11.8039 5.74949 12.0155 5.66159 12.1718 5.50552C12.3281 5.34944 12.4162 5.13787 12.417 4.91702C12.4165 4.69599 12.3285 4.48417 12.1722 4.32788C12.0159 4.17159 11.804 4.08355 11.583 4.08302C11.3622 4.08381 11.1506 4.17196 10.9945 4.32823C10.8384 4.48449 10.7505 4.69616 10.75 4.91702C10.75 5.37502 11.125 5.75002 11.583 5.75002ZM11.583 2.83302C11.6378 2.83355 11.6922 2.82316 11.743 2.80246C11.7938 2.78175 11.8399 2.75115 11.8787 2.71242C11.9175 2.6737 11.9482 2.62764 11.9691 2.57692C11.9899 2.5262 12.0004 2.47185 12 2.41702C12.0006 2.36211 11.9901 2.30764 11.9694 2.25681C11.9486 2.20598 11.9179 2.15979 11.8791 2.12097C11.8402 2.08214 11.7941 2.05144 11.7432 2.03067C11.6924 2.00991 11.6379 1.99949 11.583 2.00002C11.5282 1.99962 11.4738 2.01014 11.4231 2.03097C11.3724 2.05179 11.3263 2.08251 11.2876 2.12132C11.2489 2.16014 11.2183 2.20628 11.1976 2.25704C11.1769 2.30781 11.1665 2.36219 11.167 2.41702C11.167 2.65002 11.35 2.83302 11.583 2.83302ZM2.41702 11.167C2.36219 11.1665 2.30781 11.1769 2.25704 11.1976C2.20628 11.2183 2.16014 11.2489 2.12132 11.2876C2.08251 11.3263 2.05179 11.3724 2.03097 11.4231C2.01014 11.4738 1.99962 11.5282 2.00002 11.583C2.00002 11.817 2.18302 12 2.41702 12C2.47185 12.0004 2.5262 11.9899 2.57692 11.9691C2.62764 11.9482 2.6737 11.9175 2.71242 11.8787C2.75115 11.8399 2.78175 11.7938 2.80246 11.743C2.82316 11.6922 2.83355 11.6378 2.83302 11.583C2.83342 11.5283 2.82293 11.474 2.80217 11.4234C2.7814 11.3727 2.75077 11.3267 2.71207 11.288C2.67336 11.2493 2.62734 11.2186 2.57669 11.1979C2.52604 11.1771 2.47176 11.1666 2.41702 11.167V11.167ZM8.25002 17C8.19511 16.9995 8.14064 17.0099 8.08981 17.0307C8.03898 17.0514 7.99279 17.0821 7.95396 17.121C7.91514 17.1598 7.88444 17.206 7.86367 17.2568C7.84291 17.3076 7.83249 17.3621 7.83302 17.417C7.83302 17.65 8.01702 17.833 8.25002 17.833C8.30484 17.8336 8.35923 17.8232 8.40999 17.8025C8.46076 17.7818 8.5069 17.7511 8.54571 17.7124C8.58453 17.6737 8.61525 17.6276 8.63607 17.5769C8.6569 17.5262 8.66742 17.4718 8.66702 17.417C8.66755 17.3621 8.65713 17.3076 8.63637 17.2568C8.6156 17.206 8.5849 17.1598 8.54607 17.121C8.50725 17.0821 8.46106 17.0514 8.41023 17.0307C8.35939 17.0099 8.30493 16.9995 8.25002 17V17ZM8.25002 2.83302C8.30484 2.83355 8.35923 2.82316 8.40999 2.80246C8.46076 2.78175 8.5069 2.75115 8.54571 2.71242C8.58453 2.6737 8.61525 2.62764 8.63607 2.57692C8.6569 2.5262 8.66742 2.47185 8.66702 2.41702C8.66755 2.36211 8.65713 2.30764 8.63637 2.25681C8.6156 2.20598 8.5849 2.15979 8.54607 2.12097C8.50725 2.08214 8.46106 2.05144 8.41023 2.03067C8.35939 2.00991 8.30493 1.99949 8.25002 2.00002C8.19511 1.99949 8.14064 2.00991 8.08981 2.03067C8.03898 2.05144 7.99279 2.08214 7.95396 2.12097C7.91514 2.15979 7.88444 2.20598 7.86367 2.25681C7.84291 2.30764 7.83249 2.36211 7.83302 2.41702C7.83302 2.65002 8.01702 2.83302 8.25002 2.83302ZM8.25002 5.75002C8.4707 5.74923 8.68212 5.66121 8.83817 5.50517C8.99421 5.34912 9.08223 5.1377 9.08302 4.91702C9.08249 4.69616 8.99459 4.48449 8.83852 4.32823C8.68244 4.17196 8.47087 4.08381 8.25002 4.08302C8.02916 4.08381 7.8176 4.17196 7.66152 4.32823C7.50545 4.48449 7.41755 4.69616 7.41702 4.91702C7.41702 5.37502 7.79202 5.75002 8.25002 5.75002ZM8.25002 10.333C7.55802 10.333 7.00002 10.892 7.00002 11.583C7.00002 12.275 7.55802 12.833 8.25002 12.833C8.94202 12.833 9.50002 12.275 9.50002 11.583C9.50002 10.892 8.94202 10.333 8.25002 10.333ZM14.917 10.75C14.6962 10.7505 14.4845 10.8384 14.3282 10.9945C14.172 11.1506 14.0838 11.3622 14.083 11.583C14.083 12.042 14.458 12.417 14.917 12.417C15.1379 12.4162 15.3494 12.3281 15.5055 12.1718C15.6616 12.0155 15.7495 11.8039 15.75 11.583C15.7492 11.3623 15.6612 11.1509 15.5052 10.9949C15.3491 10.8388 15.1377 10.7508 14.917 10.75V10.75ZM14.917 14.083C14.696 14.0835 14.4842 14.1716 14.3279 14.3279C14.1716 14.4842 14.0835 14.696 14.083 14.917C14.083 15.375 14.458 15.75 14.917 15.75C15.1377 15.7492 15.3491 15.6612 15.5052 15.5052C15.6612 15.3491 15.7492 15.1377 15.75 14.917C15.7495 14.6962 15.6616 14.4845 15.5055 14.3282C15.3494 14.172 15.1379 14.0838 14.917 14.083ZM14.917 7.41702C14.6962 7.41755 14.4845 7.50545 14.3282 7.66152C14.172 7.8176 14.0838 8.02916 14.083 8.25002C14.083 8.70802 14.458 9.08302 14.917 9.08302C15.1377 9.08223 15.3491 8.99421 15.5052 8.83817C15.6612 8.68212 15.7492 8.4707 15.75 8.25002C15.7492 8.02934 15.6612 7.81792 15.5052 7.66187C15.3491 7.50583 15.1377 7.41781 14.917 7.41702V7.41702ZM14.917 4.08302C14.696 4.08355 14.4842 4.17159 14.3279 4.32788C14.1716 4.48417 14.0835 4.69599 14.083 4.91702C14.083 5.37502 14.458 5.75002 14.917 5.75002C15.1377 5.74923 15.3491 5.66121 15.5052 5.50517C15.6612 5.34912 15.7492 5.1377 15.75 4.91702C15.7495 4.69616 15.6616 4.48449 15.5055 4.32823C15.3494 4.17196 15.1379 4.08381 14.917 4.08302V4.08302ZM17.417 11.167C17.3622 11.1665 17.3078 11.1769 17.257 11.1976C17.2063 11.2183 17.1601 11.2489 17.1213 11.2876C17.0825 11.3263 17.0518 11.3724 17.031 11.4231C17.0101 11.4738 16.9996 11.5282 17 11.583C17 11.817 17.183 12 17.417 12C17.4718 12.0004 17.5262 11.9899 17.5769 11.9691C17.6276 11.9482 17.6737 11.9175 17.7124 11.8787C17.7511 11.8399 17.7818 11.7938 17.8025 11.743C17.8232 11.6922 17.8336 11.6378 17.833 11.583C17.8334 11.5283 17.8229 11.474 17.8022 11.4234C17.7814 11.3727 17.7508 11.3267 17.7121 11.288C17.6734 11.2493 17.6273 11.2186 17.5767 11.1979C17.526 11.1771 17.4718 11.1666 17.417 11.167V11.167ZM11.583 14.083C11.3622 14.0838 11.1506 14.172 10.9945 14.3282C10.8384 14.4845 10.7505 14.6962 10.75 14.917C10.75 15.375 11.125 15.75 11.583 15.75C11.8039 15.7495 12.0155 15.6616 12.1718 15.5055C12.3281 15.3494 12.4162 15.1379 12.417 14.917C12.4165 14.696 12.3285 14.4842 12.1722 14.3279C12.0159 14.1716 11.804 14.0835 11.583 14.083ZM11.583 17C11.5282 16.9996 11.4738 17.0101 11.4231 17.031C11.3724 17.0518 11.3263 17.0825 11.2876 17.1213C11.2489 17.1601 11.2183 17.2063 11.1976 17.257C11.1769 17.3078 11.1665 17.3622 11.167 17.417C11.167 17.65 11.35 17.833 11.583 17.833C11.6378 17.8336 11.6922 17.8232 11.743 17.8025C11.7938 17.7818 11.8399 17.7511 11.8787 17.7124C11.9175 17.6737 11.9482 17.6276 11.9691 17.5769C11.9899 17.5262 12.0004 17.4718 12 17.417C12.0006 17.3621 11.9901 17.3076 11.9694 17.2568C11.9486 17.206 11.9179 17.1598 11.8791 17.121C11.8402 17.0821 11.7941 17.0514 11.7432 17.0307C11.6924 17.0099 11.6379 16.9995 11.583 17V17ZM8.25002 7.00002C7.55802 7.00002 7.00002 7.55802 7.00002 8.25002C7.00002 8.94202 7.55802 9.50002 8.25002 9.50002C8.94202 9.50002 9.50002 8.94202 9.50002 8.25002C9.50002 7.55802 8.94202 7.00002 8.25002 7.00002ZM8.25002 14.083C8.02916 14.0838 7.8176 14.172 7.66152 14.3282C7.50545 14.4845 7.41755 14.6962 7.41702 14.917C7.41702 15.375 7.79202 15.75 8.25002 15.75C8.4707 15.7492 8.68212 15.6612 8.83817 15.5052C8.99421 15.3491 9.08223 15.1377 9.08302 14.917C9.08249 14.6962 8.99459 14.4845 8.83852 14.3282C8.68244 14.172 8.47087 14.0838 8.25002 14.083ZM11.583 10.333C10.892 10.333 10.333 10.892 10.333 11.583C10.333 12.275 10.892 12.833 11.583 12.833C12.275 12.833 12.833 12.275 12.833 11.583C12.833 10.892 12.275 10.333 11.583 10.333ZM11.583 7.00002C10.892 7.00002 10.333 7.55802 10.333 8.25002C10.333 8.94202 10.892 9.50002 11.583 9.50002C12.275 9.50002 12.833 8.94202 12.833 8.25002C12.833 7.55802 12.275 7.00002 11.583 7.00002V7.00002Z" fill="currentColor"/></svg>',
+                                ),
                             ),
                         ),
                         array(
-                            'type'    => 'range',
-                            'label'   => esc_html__( 'Speed (in Seconds)', 'visual-portfolio' ),
-                            'name'    => 'speed',
-                            'min'     => 0,
-                            'max'     => 5,
-                            'step'    => 0.1,
-                            'default' => 0.3,
+                            'type'          => 'range',
+                            'label'         => esc_html__( 'Speed (in Seconds)', 'visual-portfolio' ),
+                            'name'          => 'speed',
+                            'min'           => 0,
+                            'max'           => 5,
+                            'step'          => 0.1,
+                            'default'       => 0.3,
+                            'reload_iframe' => false,
                         ),
                         array(
-                            'type'    => 'range',
-                            'label'   => esc_html__( 'Autoplay (in Seconds)', 'visual-portfolio' ),
-                            'name'    => 'autoplay',
-                            'min'     => 0,
-                            'max'     => 60,
-                            'step'    => 0.2,
-                            'default' => 6,
+                            'type'          => 'range',
+                            'label'         => esc_html__( 'Autoplay (in Seconds)', 'visual-portfolio' ),
+                            'name'          => 'autoplay',
+                            'min'           => 0,
+                            'max'           => 60,
+                            'step'          => 0.2,
+                            'default'       => 6,
+                            'reload_iframe' => false,
                         ),
                         array(
-                            'type'      => 'checkbox',
-                            'alongside' => esc_html__( 'Pause on Mouse Over', 'visual-portfolio' ),
-                            'name'      => 'autoplay_hover_pause',
-                            'default'   => false,
-                            'condition' => array(
+                            'type'          => 'checkbox',
+                            'alongside'     => esc_html__( 'Pause on Mouse Over', 'visual-portfolio' ),
+                            'name'          => 'autoplay_hover_pause',
+                            'default'       => false,
+                            'reload_iframe' => false,
+                            'condition'     => array(
                                 array(
                                     'control'  => 'autoplay',
                                     'operator' => '>',
@@ -532,6 +624,7 @@ class Visual_Portfolio_Admin {
                             'type'    => 'radio',
                             'label'   => esc_html__( 'Items Height', 'visual-portfolio' ),
                             'name'    => 'items_height_type',
+                            'group'   => 'slider_items_height',
                             'default' => 'dynamic',
                             'options' => array(
                                 'auto'    => esc_html__( 'Auto', 'visual-portfolio' ),
@@ -542,6 +635,7 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'      => 'number',
                             'name'      => 'items_height_static',
+                            'group'     => 'slider_items_height',
                             'min'       => 30,
                             'max'       => 800,
                             'default'   => 300,
@@ -556,6 +650,7 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'      => 'number',
                             'name'      => 'items_height_dynamic',
+                            'group'     => 'slider_items_height',
                             'min'       => 10,
                             'max'       => 300,
                             'default'   => 80,
@@ -573,6 +668,7 @@ class Visual_Portfolio_Admin {
                             'placeholder' => esc_attr__( '300px, 80vh', 'visual-portfolio' ),
                             'description' => esc_html__( 'Values with `vh` units will not be visible in preview.', 'visual-portfolio' ),
                             'name'        => 'items_min_height',
+                            'group'       => 'slider_items_height',
                             'default'     => '',
                             'condition'   => array(
                                 array(
@@ -586,6 +682,7 @@ class Visual_Portfolio_Admin {
                             'type'      => 'radio',
                             'label'     => esc_html__( 'Slides Per View', 'visual-portfolio' ),
                             'name'      => 'slides_per_view_type',
+                            'group'     => 'slider_slides_per_view',
                             'default'   => 'custom',
                             'options'   => array(
                                 'auto'   => esc_html__( 'Auto', 'visual-portfolio' ),
@@ -602,6 +699,7 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'      => 'number',
                             'name'      => 'slides_per_view_custom',
+                            'group'     => 'slider_slides_per_view',
                             'min'       => 1,
                             'max'       => 6,
                             'default'   => 3,
@@ -619,11 +717,12 @@ class Visual_Portfolio_Admin {
                             ),
                         ),
                         array(
-                            'type'      => 'checkbox',
-                            'alongside' => esc_html__( 'Centered Slides', 'visual-portfolio' ),
-                            'name'      => 'centered_slides',
-                            'default'   => true,
-                            'condition' => array(
+                            'type'          => 'checkbox',
+                            'alongside'     => esc_html__( 'Centered Slides', 'visual-portfolio' ),
+                            'name'          => 'centered_slides',
+                            'default'       => true,
+                            'reload_iframe' => false,
+                            'condition'     => array(
                                 array(
                                     'control'  => 'effect',
                                     'operator' => '!=',
@@ -632,23 +731,28 @@ class Visual_Portfolio_Admin {
                             ),
                         ),
                         array(
-                            'type'      => 'checkbox',
-                            'alongside' => esc_html__( 'Loop', 'visual-portfolio' ),
-                            'name'      => 'loop',
-                            'default'   => false,
+                            'type'          => 'checkbox',
+                            'alongside'     => esc_html__( 'Loop', 'visual-portfolio' ),
+                            'name'          => 'loop',
+                            'default'       => false,
+                            'reload_iframe' => false,
                         ),
                         array(
-                            'type'      => 'checkbox',
-                            'alongside' => esc_html__( 'Free Scroll', 'visual-portfolio' ),
-                            'name'      => 'free_mode',
-                            'default'   => false,
+                            'type'          => 'checkbox',
+                            'alongside'     => esc_html__( 'Free Scroll', 'visual-portfolio' ),
+                            'name'          => 'free_mode',
+                            'group'         => 'slider_free_mode',
+                            'default'       => false,
+                            'reload_iframe' => false,
                         ),
                         array(
-                            'type'      => 'checkbox',
-                            'alongside' => esc_html__( 'Free Scroll Sticky', 'visual-portfolio' ),
-                            'name'      => 'free_mode_sticky',
-                            'default'   => false,
-                            'condition' => array(
+                            'type'          => 'checkbox',
+                            'alongside'     => esc_html__( 'Free Scroll Sticky', 'visual-portfolio' ),
+                            'name'          => 'free_mode_sticky',
+                            'group'         => 'slider_free_mode',
+                            'default'       => false,
+                            'reload_iframe' => false,
+                            'condition'     => array(
                                 array(
                                     'control' => 'free_mode',
                                 ),
@@ -664,14 +768,17 @@ class Visual_Portfolio_Admin {
                             'type'      => 'checkbox',
                             'alongside' => esc_html__( 'Display Bullets', 'visual-portfolio' ),
                             'name'      => 'bullets',
+                            'group'     => 'slider_bullets',
                             'default'   => false,
                         ),
                         array(
-                            'type'      => 'checkbox',
-                            'alongside' => esc_html__( 'Dynamic Bullets', 'visual-portfolio' ),
-                            'name'      => 'bullets_dynamic',
-                            'default'   => false,
-                            'condition' => array(
+                            'type'          => 'checkbox',
+                            'alongside'     => esc_html__( 'Dynamic Bullets', 'visual-portfolio' ),
+                            'name'          => 'bullets_dynamic',
+                            'group'         => 'slider_bullets',
+                            'default'       => false,
+                            'reload_iframe' => false,
+                            'condition'     => array(
                                 array(
                                     'control' => 'bullets',
                                 ),
@@ -687,12 +794,14 @@ class Visual_Portfolio_Admin {
                             'type'      => 'checkbox',
                             'alongside' => esc_html__( 'Display Thumbnails', 'visual-portfolio' ),
                             'name'      => 'thumbnails',
+                            'group'     => 'slider_thumbnails',
                             'default'   => false,
                         ),
                         array(
                             'type'      => 'range',
                             'label'     => esc_html__( 'Thumbnails Gap', 'visual-portfolio' ),
                             'name'      => 'thumbnails_gap',
+                            'group'     => 'slider_thumbnails',
                             'default'   => 15,
                             'min'       => 0,
                             'max'       => 150,
@@ -706,6 +815,7 @@ class Visual_Portfolio_Admin {
                             'type'      => 'radio',
                             'label'     => esc_html__( 'Thumbnails Height', 'visual-portfolio' ),
                             'name'      => 'thumbnails_height_type',
+                            'group'     => 'slider_thumbnails',
                             'default'   => 'static',
                             'options'   => array(
                                 'auto'    => esc_html__( 'Auto', 'visual-portfolio' ),
@@ -721,6 +831,7 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'      => 'number',
                             'name'      => 'thumbnails_height_static',
+                            'group'     => 'slider_thumbnails',
                             'min'       => 10,
                             'max'       => 400,
                             'default'   => 100,
@@ -738,6 +849,7 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'      => 'number',
                             'name'      => 'thumbnails_height_dynamic',
+                            'group'     => 'slider_thumbnails',
                             'min'       => 10,
                             'max'       => 200,
                             'default'   => 30,
@@ -756,6 +868,7 @@ class Visual_Portfolio_Admin {
                             'type'      => 'radio',
                             'label'     => esc_html__( 'Thumbnails Per View', 'visual-portfolio' ),
                             'name'      => 'thumbnails_per_view_type',
+                            'group'     => 'slider_thumbnails',
                             'default'   => 'custom',
                             'options'   => array(
                                 'auto'   => esc_html__( 'Auto', 'visual-portfolio' ),
@@ -770,6 +883,7 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'      => 'number',
                             'name'      => 'thumbnails_per_view_custom',
+                            'group'     => 'slider_thumbnails',
                             'min'       => 1,
                             'max'       => 14,
                             'default'   => 8,
@@ -803,9 +917,10 @@ class Visual_Portfolio_Admin {
             array(
                 // Classic.
                 'default' => array(
-                    'title'            => esc_html__( 'Classic', 'visual-portfolio' ),
-                    'icon'             => '<svg width="20" height="23" viewBox="0 0 20 23" fill="none" xmlns="http://www.w3.org/2000/svg"><line x1="5.89285" y1="22.25" x2="14.1071" y2="22.25" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><rect x="0.75" y="0.75" width="18.5" height="18.625" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/></svg>',
-                    'builtin_controls' => array(
+                    'title'                => esc_html__( 'Classic', 'visual-portfolio' ),
+                    'icon'                 => '<svg width="20" height="23" viewBox="0 0 20 23" fill="none" xmlns="http://www.w3.org/2000/svg"><line x1="5.89285" y1="22.25" x2="14.1071" y2="22.25" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><rect x="0.75" y="0.75" width="18.5" height="18.625" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/></svg>',
+                    'image_preview_wizard' => visual_portfolio()->plugin_url . '/assets/admin/images/items-style-preview-classic.png',
+                    'builtin_controls'     => array(
                         'images_rounded_corners' => true,
                         'show_title'             => true,
                         'show_categories'        => true,
@@ -818,7 +933,7 @@ class Visual_Portfolio_Admin {
                         'show_icons'             => true,
                         'align'                  => true,
                     ),
-                    'controls'         => array(
+                    'controls'             => array(
                         array(
                             'type'    => 'radio',
                             'label'   => esc_html__( 'Display Read More Button', 'visual-portfolio' ),
@@ -833,10 +948,8 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'        => 'text',
                             'name'        => 'read_more_label',
-                            'placeholder' => 'Read More',
                             'default'     => 'Read More',
-                            'hint'        => esc_attr__( 'Read More Button Label', 'visual-portfolio' ),
-                            'hint_place'  => 'left',
+                            'description' => esc_attr__( 'Read More button label', 'visual-portfolio' ),
                             'wpml'        => true,
                             'condition'   => array(
                                 array(
@@ -850,6 +963,7 @@ class Visual_Portfolio_Admin {
                             'type'    => 'radio',
                             'label'   => esc_html__( 'Display Overlay', 'visual-portfolio' ),
                             'name'    => 'show_overlay',
+                            'group'   => 'items_style_overlay',
                             'default' => 'hover',
                             'options' => array(
                                 'hover'   => esc_html__( 'Hover State Only', 'visual-portfolio' ),
@@ -861,6 +975,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Overlay Background Color', 'visual-portfolio' ),
                             'name'  => 'bg_color',
+                            'group' => 'items_style_overlay',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -873,6 +988,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Overlay Text Color', 'visual-portfolio' ),
                             'name'  => 'text_color',
+                            'group' => 'items_style_overlay',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -885,6 +1001,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Caption Text Color', 'visual-portfolio' ),
                             'name'  => 'meta_text_color',
+                            'group' => 'items_style_caption',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -897,6 +1014,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Caption Links Color', 'visual-portfolio' ),
                             'name'  => 'meta_links_color',
+                            'group' => 'items_style_caption',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -909,6 +1027,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Caption Links Hover Color', 'visual-portfolio' ),
                             'name'  => 'meta_links_hover_color',
+                            'group' => 'items_style_caption',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -920,17 +1039,23 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'        => 'pro_note',
                             'name'        => 'additional_style_settings_pro',
-                            'label'       => esc_html__( 'Pro Feature', 'visual-portfolio' ),
-                            'description' => esc_html__( 'Instagram-like filters for your images', 'visual-portfolio' ),
+                            'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                            'description' => '<ul>
+                                                <li>' . esc_html__( 'Instagram-like filters for images', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'New modern styles', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'Additional hover effects', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'etc...', 'visual-portfolio' ) . '</li>
+                                            </ul>',
                         ),
                     ),
                 ),
 
                 // Fade.
                 'fade' => array(
-                    'title'            => esc_html__( 'Fade', 'visual-portfolio' ),
-                    'icon'             => '<svg width="20" height="23" viewBox="0 0 20 23" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="18.5" height="18.625" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><line x1="5.89285" y1="10.25" x2="14.1071" y2="10.25" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-                    'builtin_controls' => array(
+                    'title'                => esc_html__( 'Fade', 'visual-portfolio' ),
+                    'icon'                 => '<svg width="20" height="23" viewBox="0 0 20 23" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="18.5" height="18.625" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><line x1="5.89285" y1="10.25" x2="14.1071" y2="10.25" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+                    'image_preview_wizard' => visual_portfolio()->plugin_url . '/assets/admin/images/items-style-preview-fade.png',
+                    'builtin_controls'     => array(
                         'images_rounded_corners' => true,
                         'show_title'             => true,
                         'show_categories'        => true,
@@ -943,11 +1068,12 @@ class Visual_Portfolio_Admin {
                         'show_icons'             => true,
                         'align'                  => 'extended',
                     ),
-                    'controls'         => array(
+                    'controls'             => array(
                         array(
                             'type'    => 'radio',
                             'label'   => esc_html__( 'Display Overlay', 'visual-portfolio' ),
                             'name'    => 'show_overlay',
+                            'group'   => 'items_style_overlay',
                             'default' => 'hover',
                             'options' => array(
                                 'hover'   => esc_html__( 'Hover State Only', 'visual-portfolio' ),
@@ -959,6 +1085,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Overlay Background Color', 'visual-portfolio' ),
                             'name'  => 'bg_color',
+                            'group' => 'items_style_overlay',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -971,6 +1098,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Overlay Text Color', 'visual-portfolio' ),
                             'name'  => 'text_color',
+                            'group' => 'items_style_overlay',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -982,17 +1110,23 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'        => 'pro_note',
                             'name'        => 'additional_style_settings_pro',
-                            'label'       => esc_html__( 'Pro Feature', 'visual-portfolio' ),
-                            'description' => esc_html__( 'Instagram-like filters for your images', 'visual-portfolio' ),
+                            'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                            'description' => '<ul>
+                                                <li>' . esc_html__( 'Instagram-like filters for images', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'New modern styles', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'Additional hover effects', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'etc...', 'visual-portfolio' ) . '</li>
+                                            </ul>',
                         ),
                     ),
                 ),
 
                 // Fly.
                 'fly' => array(
-                    'title'            => esc_html__( 'Fly', 'visual-portfolio' ),
-                    'icon'             => '<svg width="20" height="23" viewBox="0 0 20 23" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="18.5" height="18.625" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><line x1="0.75" y1="9.8875" x2="4.39286" y2="9.8875" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><line x1="10.4643" y1="0.75" x2="10.4643" y2="19.375" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-                    'builtin_controls' => array(
+                    'title'                => esc_html__( 'Fly', 'visual-portfolio' ),
+                    'icon'                 => '<svg width="20" height="23" viewBox="0 0 20 23" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="18.5" height="18.625" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><line x1="0.75" y1="9.8875" x2="4.39286" y2="9.8875" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><line x1="10.4643" y1="0.75" x2="10.4643" y2="19.375" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+                    'image_preview_wizard' => visual_portfolio()->plugin_url . '/assets/admin/images/items-style-preview-fly.png',
+                    'builtin_controls'     => array(
                         'images_rounded_corners' => true,
                         'show_title'             => true,
                         'show_categories'        => true,
@@ -1005,11 +1139,12 @@ class Visual_Portfolio_Admin {
                         'show_icons'             => true,
                         'align'                  => 'extended',
                     ),
-                    'controls'         => array(
+                    'controls'             => array(
                         array(
                             'type'  => 'color',
                             'label' => esc_html__( 'Overlay Background Color', 'visual-portfolio' ),
                             'name'  => 'bg_color',
+                            'group' => 'items_style_overlay',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -1022,6 +1157,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Overlay Text Color', 'visual-portfolio' ),
                             'name'  => 'text_color',
+                            'group' => 'items_style_overlay',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -1033,17 +1169,23 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'        => 'pro_note',
                             'name'        => 'additional_style_settings_pro',
-                            'label'       => esc_html__( 'Pro Feature', 'visual-portfolio' ),
-                            'description' => esc_html__( 'Instagram-like filters for your images', 'visual-portfolio' ),
+                            'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                            'description' => '<ul>
+                                                <li>' . esc_html__( 'Instagram-like filters for images', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'New modern styles', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'Additional hover effects', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'etc...', 'visual-portfolio' ) . '</li>
+                                            </ul>',
                         ),
                     ),
                 ),
 
                 // Emerge.
                 'emerge' => array(
-                    'title'            => esc_html__( 'Emerge', 'visual-portfolio' ),
-                    'icon'             => '<svg width="21" height="23" viewBox="0 0 21 23" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="18.5" height="18.625" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><line x1="0.75" y1="-0.75" x2="19.283" y2="-0.75" transform="matrix(0.998303 0.0582344 -0.0575156 0.998345 0 13.225)" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><line x1="5.89285" y1="16.2125" x2="14.1071" y2="16.2125" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-                    'builtin_controls' => array(
+                    'title'                => esc_html__( 'Emerge', 'visual-portfolio' ),
+                    'icon'                 => '<svg width="21" height="23" viewBox="0 0 21 23" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="18.5" height="18.625" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><line x1="0.75" y1="-0.75" x2="19.283" y2="-0.75" transform="matrix(0.998303 0.0582344 -0.0575156 0.998345 0 13.225)" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><line x1="5.89285" y1="16.2125" x2="14.1071" y2="16.2125" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+                    'image_preview_wizard' => visual_portfolio()->plugin_url . '/assets/admin/images/items-style-preview-emerge.png',
+                    'builtin_controls'     => array(
                         'images_rounded_corners' => true,
                         'show_title'             => true,
                         'show_categories'        => true,
@@ -1056,11 +1198,12 @@ class Visual_Portfolio_Admin {
                         'show_icons'             => false,
                         'align'                  => true,
                     ),
-                    'controls'         => array(
+                    'controls'             => array(
                         array(
                             'type'    => 'radio',
                             'label'   => esc_html__( 'Display Caption', 'visual-portfolio' ),
                             'name'    => 'show_overlay',
+                            'group'   => 'items_style_caption',
                             'default' => 'hover',
                             'options' => array(
                                 'hover'   => esc_html__( 'Hover State Only', 'visual-portfolio' ),
@@ -1072,6 +1215,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Caption Background Color', 'visual-portfolio' ),
                             'name'  => 'bg_color',
+                            'group' => 'items_style_caption',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -1084,6 +1228,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Caption Text Color', 'visual-portfolio' ),
                             'name'  => 'text_color',
+                            'group' => 'items_style_caption',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -1096,6 +1241,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Caption Links Color', 'visual-portfolio' ),
                             'name'  => 'links_color',
+                            'group' => 'items_style_caption',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -1108,6 +1254,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Caption Links Hover Color', 'visual-portfolio' ),
                             'name'  => 'links_hover_color',
+                            'group' => 'items_style_caption',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -1120,6 +1267,7 @@ class Visual_Portfolio_Admin {
                             'type'    => 'radio',
                             'label'   => esc_html__( 'Display Image Overlay', 'visual-portfolio' ),
                             'name'    => 'show_img_overlay',
+                            'group'   => 'items_style_overlay',
                             'default' => 'hover',
                             'options' => array(
                                 'hover'   => esc_html__( 'Hover State Only', 'visual-portfolio' ),
@@ -1131,6 +1279,7 @@ class Visual_Portfolio_Admin {
                             'type'  => 'color',
                             'label' => esc_html__( 'Image Overlay Background Color', 'visual-portfolio' ),
                             'name'  => 'img_overlay_bg_color',
+                            'group' => 'items_style_overlay',
                             'alpha' => true,
                             'style' => array(
                                 array(
@@ -1142,8 +1291,13 @@ class Visual_Portfolio_Admin {
                         array(
                             'type'        => 'pro_note',
                             'name'        => 'additional_style_settings_pro',
-                            'label'       => esc_html__( 'Pro Feature', 'visual-portfolio' ),
-                            'description' => esc_html__( 'Instagram-like filters for your images', 'visual-portfolio' ),
+                            'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                            'description' => '<ul>
+                                                <li>' . esc_html__( 'Instagram-like filters for images', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'New modern styles', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'Additional hover effects', 'visual-portfolio' ) . '</li>
+                                                <li>' . esc_html__( 'etc...', 'visual-portfolio' ) . '</li>
+                                            </ul>',
                         ),
                     ),
                 ),
@@ -1249,19 +1403,22 @@ class Visual_Portfolio_Admin {
                 'default'      => '',
                 'options'      => array(
                     'post-based' => array(
-                        'value' => 'post-based',
-                        'title' => esc_html__( 'Posts', 'visual-portfolio' ),
-                        'icon'  => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="18.5" height="18.5" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><path d="M15.5 4.5H11.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 8H11.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 11.5H11.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 15H4.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><mask id="path-7-inside-1" fill="white"><rect x="3.5" y="3.5" width="6" height="8.8" rx="1"/></mask><rect x="3.5" y="3.5" width="6" height="8.8" rx="1" stroke="currentColor" stroke-width="3" mask="url(#path-7-inside-1)"/></svg>',
+                        'value'       => 'post-based',
+                        'title'       => esc_html__( 'Posts', 'visual-portfolio' ),
+                        'icon'        => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="0.75" y="0.75" width="18.5" height="18.5" rx="1.25" stroke="currentColor" stroke-width="1.5" fill="transparent"/><path d="M15.5 4.5H11.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 8H11.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 11.5H11.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 15H4.5" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><mask id="path-7-inside-1" fill="white"><rect x="3.5" y="3.5" width="6" height="8.8" rx="1"/></mask><rect x="3.5" y="3.5" width="6" height="8.8" rx="1" stroke="currentColor" stroke-width="3" mask="url(#path-7-inside-1)"/></svg>',
+                        'icon_wizard' => '<svg width="44" height="44" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M39.6 1.64999H4.39999C2.88121 1.64999 1.64999 2.88121 1.64999 4.39999V39.6C1.64999 41.1188 2.88121 42.35 4.39999 42.35H39.6C41.1188 42.35 42.35 41.1188 42.35 39.6V4.39999C42.35 2.88121 41.1188 1.64999 39.6 1.64999Z" stroke="currentColor" stroke-width="2"/><path d="M34.1 9.89999H25.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M34.1 17.6H25.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M34.1 25.3H25.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M34.1 33H9.89999" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><mask id="mask0_4892_2370" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="7" y="7" width="14" height="21"><path d="M18.7 7.7H9.90001C8.68499 7.7 7.70001 8.68497 7.70001 9.9V24.86C7.70001 26.075 8.68499 27.06 9.90001 27.06H18.7C19.915 27.06 20.9 26.075 20.9 24.86V9.9C20.9 8.68497 19.915 7.7 18.7 7.7Z" fill="white"/></mask><g mask="url(#mask0_4892_2370)"><path d="M18.7 7.7H9.90001C8.68499 7.7 7.70001 8.68497 7.70001 9.9V24.86C7.70001 26.075 8.68499 27.06 9.90001 27.06H18.7C19.915 27.06 20.9 26.075 20.9 24.86V9.9C20.9 8.68497 19.915 7.7 18.7 7.7Z" stroke="currentColor" stroke-width="4"/></g></svg>',
                     ),
                     'images' => array(
-                        'value' => 'images',
-                        'title' => esc_html__( 'Images', 'visual-portfolio' ),
-                        'icon'  => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.0428 14.3315V1.71123C16.0428 0.748663 15.2941 0 14.3315 0H1.71123C0.748663 0 0 0.748663 0 1.71123V14.3315C0 15.2941 0.748663 16.0428 1.71123 16.0428H14.3315C15.2941 16.0428 16.0428 15.2941 16.0428 14.3315ZM1.60428 1.71123C1.60428 1.60428 1.71123 1.60428 1.71123 1.60428H14.3315C14.4385 1.60428 14.4385 1.71123 14.4385 1.71123V9.62567L11.9786 7.80749C11.6578 7.59358 11.3369 7.59358 11.016 7.80749L7.91444 10.0535L5.34759 8.87701C5.13369 8.77005 4.81283 8.77005 4.59893 8.87701L1.49733 10.4813V1.71123H1.60428ZM1.60428 14.3315V12.4064L5.02674 10.5882L7.59358 11.8717C7.80749 11.9786 8.12834 11.9786 8.4492 11.7647L11.4438 9.62567L14.4385 11.7647V14.4385C14.4385 14.5455 14.3315 14.5455 14.3315 14.5455H1.71123C1.71123 14.4385 1.60428 14.3315 1.60428 14.3315Z" fill="currentColor"/><path fill-rule="evenodd" clip-rule="evenodd" d="M19.25 5.75C19.6642 5.75 20 6.08579 20 6.5C20 6.91421 20 17.25 20 17.25C20 18.7688 18.7688 20 17.25 20H4.27C3.85579 20 3.52 19.6642 3.52 19.25C3.52 18.8358 3.85579 18.5 4.27 18.5H17.25C17.9404 18.5 18.5 17.9404 18.5 17.25C18.5 17.25 18.5 6.91421 18.5 6.5C18.5 6.08579 18.8358 5.75 19.25 5.75Z" fill="currentColor"/></svg>',
+                        'value'       => 'images',
+                        'title'       => esc_html__( 'Images', 'visual-portfolio' ),
+                        'icon'        => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.0428 14.3315V1.71123C16.0428 0.748663 15.2941 0 14.3315 0H1.71123C0.748663 0 0 0.748663 0 1.71123V14.3315C0 15.2941 0.748663 16.0428 1.71123 16.0428H14.3315C15.2941 16.0428 16.0428 15.2941 16.0428 14.3315ZM1.60428 1.71123C1.60428 1.60428 1.71123 1.60428 1.71123 1.60428H14.3315C14.4385 1.60428 14.4385 1.71123 14.4385 1.71123V9.62567L11.9786 7.80749C11.6578 7.59358 11.3369 7.59358 11.016 7.80749L7.91444 10.0535L5.34759 8.87701C5.13369 8.77005 4.81283 8.77005 4.59893 8.87701L1.49733 10.4813V1.71123H1.60428ZM1.60428 14.3315V12.4064L5.02674 10.5882L7.59358 11.8717C7.80749 11.9786 8.12834 11.9786 8.4492 11.7647L11.4438 9.62567L14.4385 11.7647V14.4385C14.4385 14.5455 14.3315 14.5455 14.3315 14.5455H1.71123C1.71123 14.4385 1.60428 14.3315 1.60428 14.3315Z" fill="currentColor"/><path fill-rule="evenodd" clip-rule="evenodd" d="M19.25 5.75C19.6642 5.75 20 6.08579 20 6.5C20 6.91421 20 17.25 20 17.25C20 18.7688 18.7688 20 17.25 20H4.27C3.85579 20 3.52 19.6642 3.52 19.25C3.52 18.8358 3.85579 18.5 4.27 18.5H17.25C17.9404 18.5 18.5 17.9404 18.5 17.25C18.5 17.25 18.5 6.91421 18.5 6.5C18.5 6.08579 18.8358 5.75 19.25 5.75Z" fill="currentColor"/></svg>',
+                        'icon_wizard' => '<svg width="44" height="44" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M42.1667 14.6667V36.6667C42.1667 39.7043 39.7043 42.1667 36.6667 42.1667H14.6667" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M1.83334 26.5833V29.3333C1.83334 32.371 4.29579 34.8333 7.33334 34.8333H29.3333C32.371 34.8333 34.8333 32.371 34.8333 29.3333V24.75M1.83334 26.5833V7.33333C1.83334 4.29577 4.29579 1.83333 7.33334 1.83333H29.3333C32.371 1.83333 34.8333 4.29577 34.8333 7.33333V24.75M1.83334 26.5833L11 22L18.3333 26.5833L27.5 19.25L34.8333 24.75" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
                     ),
                     'social-stream' => array(
-                        'value' => 'social-stream',
-                        'title' => esc_html__( 'Social', 'visual-portfolio' ),
-                        'icon'  => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M15.1429 6.57142C16.563 6.57142 17.7143 5.42015 17.7143 3.99999C17.7143 2.57983 16.563 1.42856 15.1429 1.42856C13.7227 1.42856 12.5714 2.57983 12.5714 3.99999C12.5714 5.42015 13.7227 6.57142 15.1429 6.57142Z" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.85715 12.5714C6.27731 12.5714 7.42858 11.4201 7.42858 9.99999C7.42858 8.57983 6.27731 7.42856 4.85715 7.42856C3.43699 7.42856 2.28572 8.57983 2.28572 9.99999C2.28572 11.4201 3.43699 12.5714 4.85715 12.5714Z" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.1429 18.5714C16.563 18.5714 17.7143 17.4201 17.7143 16C17.7143 14.5798 16.563 13.4286 15.1429 13.4286C13.7227 13.4286 12.5714 14.5798 12.5714 16C12.5714 17.4201 13.7227 18.5714 15.1429 18.5714Z" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.14285 11.4286L12.8571 14.5714" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.8571 5.42856L7.14285 8.57141" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+                        'value'       => 'social-stream',
+                        'title'       => esc_html__( 'Social', 'visual-portfolio' ),
+                        'icon'        => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M15.1429 6.57142C16.563 6.57142 17.7143 5.42015 17.7143 3.99999C17.7143 2.57983 16.563 1.42856 15.1429 1.42856C13.7227 1.42856 12.5714 2.57983 12.5714 3.99999C12.5714 5.42015 13.7227 6.57142 15.1429 6.57142Z" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.85715 12.5714C6.27731 12.5714 7.42858 11.4201 7.42858 9.99999C7.42858 8.57983 6.27731 7.42856 4.85715 7.42856C3.43699 7.42856 2.28572 8.57983 2.28572 9.99999C2.28572 11.4201 3.43699 12.5714 4.85715 12.5714Z" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.1429 18.5714C16.563 18.5714 17.7143 17.4201 17.7143 16C17.7143 14.5798 16.563 13.4286 15.1429 13.4286C13.7227 13.4286 12.5714 14.5798 12.5714 16C12.5714 17.4201 13.7227 18.5714 15.1429 18.5714Z" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.14285 11.4286L12.8571 14.5714" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.8571 5.42856L7.14285 8.57141" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+                        'icon_wizard' => '<svg width="44" height="44" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M29.2286 16.5143C31.5008 16.5143 33.3429 14.6722 33.3429 12.4C33.3429 10.1277 31.5008 8.28569 29.2286 8.28569C26.9563 8.28569 25.1142 10.1277 25.1142 12.4C25.1142 14.6722 26.9563 16.5143 29.2286 16.5143Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.7715 26.1142C15.0437 26.1142 16.8857 24.2722 16.8857 22C16.8857 19.7277 15.0437 17.8857 12.7715 17.8857C10.4992 17.8857 8.65717 19.7277 8.65717 22C8.65717 24.2722 10.4992 26.1142 12.7715 26.1142Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M29.2286 35.7142C31.5008 35.7142 33.3429 33.8722 33.3429 31.6C33.3429 29.3277 31.5008 27.4858 29.2286 27.4858C26.9563 27.4858 25.1142 29.3277 25.1142 31.6C25.1142 33.8722 26.9563 35.7142 29.2286 35.7142Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.4286 24.2858L25.5714 29.3142" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M25.5714 14.6857L16.4286 19.7143" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="1" y="1" width="42" height="42" rx="3" stroke="currentColor" stroke-width="2"/></svg>',
                     ),
                 ),
             )
@@ -1291,7 +1448,7 @@ class Visual_Portfolio_Admin {
                 'type'          => 'textarea',
                 'label'         => esc_html__( 'Custom Query', 'visual-portfolio' ),
                 // translators: %1$s - escaped url.
-                'description'   => sprintf( wp_kses( __( 'Build custom query according to WordPress Codex. See example here <a href="%1$s">%1$s</a>.', 'visual-portfolio' ), $allowed_protocols ), esc_url( 'https://visualportfolio.co/documentation/portfolio-layouts/content-source/post-based/#custom-query' ) ),
+                'description'   => sprintf( wp_kses( __( 'Build custom query according to WordPress Codex. See example here <a href="%1$s">%1$s</a>.', 'visual-portfolio' ), $allowed_protocols ), esc_url( 'https://visualportfolio.co/docs/portfolio-layouts/content-source/post-based/#custom-query' ) ),
                 'name'          => 'posts_custom_query',
                 'default'       => '',
                 'cols'          => 30,
@@ -1374,6 +1531,7 @@ class Visual_Portfolio_Admin {
                 'type'           => 'select',
                 'label'          => esc_html__( 'Taxonomies', 'visual-portfolio' ),
                 'name'           => 'posts_taxonomies',
+                'group'          => 'posts_taxonomies',
                 'default'        => array(),
                 'value_callback' => array( $this, 'find_taxonomies_select_control' ),
                 'searchable'     => true,
@@ -1403,6 +1561,7 @@ class Visual_Portfolio_Admin {
                 'type'          => 'radio',
                 'label'         => esc_html__( 'Taxonomies Relation', 'visual-portfolio' ),
                 'name'          => 'posts_taxonomies_relation',
+                'group'         => 'posts_taxonomies',
                 'default'       => 'or',
                 'options'       => array(
                     'or'  => esc_html__( 'OR', 'visual-portfolio' ),
@@ -1433,6 +1592,7 @@ class Visual_Portfolio_Admin {
                 'type'          => 'select',
                 'label'         => esc_html__( 'Order by', 'visual-portfolio' ),
                 'name'          => 'posts_order_by',
+                'group'         => 'posts_order',
                 'default'       => 'post_date',
                 'options'       => array(
                     'post_date'     => esc_html__( 'Date', 'visual-portfolio' ),
@@ -1466,6 +1626,7 @@ class Visual_Portfolio_Admin {
                 // translators: %2$s - link text.
                 'description'   => wp_kses_post( sprintf( __( 'Menu Order is typically used in combination with one of these plugins: <a href="%1$s" target="_blank">%2$s</a>', 'visual-portfolio' ), 'https://wordpress.org/plugins/search/post+order/', 'Post Order Plugins' ) ),
                 'name'          => 'posts_order_direction_notice',
+                'group'         => 'posts_order',
                 'condition'     => array(
                     array(
                         'control'  => 'posts_order_by',
@@ -1491,6 +1652,7 @@ class Visual_Portfolio_Admin {
                 'type'          => 'radio',
                 'label'         => esc_html__( 'Order Direction', 'visual-portfolio' ),
                 'name'          => 'posts_order_direction',
+                'group'         => 'posts_order',
                 'default'       => 'desc',
                 'options'       => array(
                     'asc'  => esc_html__( 'ASC', 'visual-portfolio' ),
@@ -1512,12 +1674,13 @@ class Visual_Portfolio_Admin {
         );
         Visual_Portfolio_Controls::register(
             array(
-                'category'    => 'content-source-post-based',
-                'type'        => 'checkbox',
-                'alongside'   => esc_html__( 'Avoid Duplicates', 'visual-portfolio' ),
-                'description' => esc_html__( 'Enable to avoid duplicate posts from showing up. This only affects the frontend', 'visual-portfolio' ),
-                'name'        => 'posts_avoid_duplicate_posts',
-                'default'     => false,
+                'category'      => 'content-source-post-based',
+                'type'          => 'checkbox',
+                'alongside'     => esc_html__( 'Avoid Duplicates', 'visual-portfolio' ),
+                'description'   => esc_html__( 'Enable to avoid duplicate posts from showing up. This only affects the frontend', 'visual-portfolio' ),
+                'name'          => 'posts_avoid_duplicate_posts',
+                'default'       => false,
+                'reload_iframe' => false,
             )
         );
         Visual_Portfolio_Controls::register(
@@ -1553,8 +1716,15 @@ class Visual_Portfolio_Admin {
                 'category'    => 'content-source-post-based',
                 'type'        => 'pro_note',
                 'name'        => 'additional_query_settings_pro',
-                'label'       => esc_html__( 'Pro Feature', 'visual-portfolio' ),
-                'description' => esc_html__( 'Additional query settings.', 'visual-portfolio' ),
+                'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                'description' => esc_html__( 'Additional query settings, such as:', 'visual-portfolio' ) . '
+                                <ul>
+                                    <li>' . esc_html__( 'Filter by specific author', 'visual-portfolio' ) . '</li>
+                                    <li>' . esc_html__( 'Filter by publish date range', 'visual-portfolio' ) . '</li>
+                                    <li>' . esc_html__( 'Exclude posts without thumbnail', 'visual-portfolio' ) . '</li>
+                                    <li>' . esc_html__( 'Exclude sticky posts', 'visual-portfolio' ) . '</li>
+                                    <li>' . esc_html__( 'etc...', 'visual-portfolio' ) . '</li>
+                                </ul>',
             )
         );
 
@@ -1571,26 +1741,12 @@ class Visual_Portfolio_Admin {
                 'focal_point'     => true,
                 'image_controls'  => array(
                     'title' => array(
-                        'type'      => 'text',
-                        'label'     => esc_html__( 'Title', 'visual-portfolio' ),
-                        'condition' => array(
-                            array(
-                                'control'  => 'images_titles_source',
-                                'operator' => '===',
-                                'value'    => 'custom',
-                            ),
-                        ),
+                        'type'  => 'text',
+                        'label' => esc_html__( 'Title', 'visual-portfolio' ),
                     ),
                     'description' => array(
-                        'type'      => 'textarea',
-                        'label'     => esc_html__( 'Description', 'visual-portfolio' ),
-                        'condition' => array(
-                            array(
-                                'control'  => 'images_descriptions_source',
-                                'operator' => '===',
-                                'value'    => 'custom',
-                            ),
-                        ),
+                        'type'  => 'textarea',
+                        'label' => esc_html__( 'Description', 'visual-portfolio' ),
                     ),
                     'categories' => array(
                         'type'      => 'select',
@@ -1611,7 +1767,7 @@ class Visual_Portfolio_Admin {
                         'type'        => 'text',
                         'label'       => esc_html__( 'Video URL', 'visual-portfolio' ),
                         'placeholder' => esc_html__( 'https://...', 'visual-portfolio' ),
-                        'description' => esc_html__( 'Full list of supported links', 'visual-portfolio' ) . '&nbsp;<a href="https://visualportfolio.co/documentation/portfolio-items/video-portfolio-item/#supported-video-vendors" target="_blank" rel="noopener noreferrer">' . esc_html__( 'see here', 'visual-portfolio' ) . '</a>',
+                        'description' => esc_html__( 'Full list of supported links', 'visual-portfolio' ) . '&nbsp;<a href="https://visualportfolio.co/docs/portfolio-items/video-portfolio-item/#supported-video-vendors" target="_blank" rel="noopener noreferrer">' . esc_html__( 'see here', 'visual-portfolio' ) . '</a>',
                         'condition'   => array(
                             array(
                                 'control' => 'SELF.format',
@@ -1635,6 +1791,16 @@ class Visual_Portfolio_Admin {
                         'label'   => esc_html__( 'Author URL', 'visual-portfolio' ),
                         'default' => '',
                     ),
+                    'image_settings_pro_note' => array(
+                        'type'        => 'pro_note',
+                        'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                        'description' => '<ul>
+                                            <li>' . esc_html__( 'Support for Audio format', 'visual-portfolio' ) . '</li>
+                                            <li>' . esc_html__( 'Custom image for Popup', 'visual-portfolio' ) . '</li>
+                                            <li>' . esc_html__( 'Custom image for hover state', 'visual-portfolio' ) . '</li>
+                                            <li>' . esc_html__( 'etc...', 'visual-portfolio' ) . '</li>
+                                        </ul>',
+                    ),
                 ),
                 'default'         => array(
                     /**
@@ -1653,8 +1819,9 @@ class Visual_Portfolio_Admin {
             array(
                 'category'      => 'content-source-images',
                 'type'          => 'select',
-                'label'         => esc_html__( 'Titles Source', 'visual-portfolio' ),
+                'label'         => esc_html__( 'Items Title Source', 'visual-portfolio' ),
                 'name'          => 'images_titles_source',
+                'group'         => 'images_titles_source',
                 'default'       => 'custom',
                 'options'       => array(
                     'none'        => esc_html__( 'None', 'visual-portfolio' ),
@@ -1670,8 +1837,9 @@ class Visual_Portfolio_Admin {
             array(
                 'category'      => 'content-source-images',
                 'type'          => 'select',
-                'label'         => esc_html__( 'Descriptions Source', 'visual-portfolio' ),
+                'label'         => esc_html__( 'Items Description Source', 'visual-portfolio' ),
                 'name'          => 'images_descriptions_source',
+                'group'         => 'images_titles_source',
                 'default'       => 'custom',
                 'options'       => array(
                     'none'        => esc_html__( 'None', 'visual-portfolio' ),
@@ -1689,6 +1857,7 @@ class Visual_Portfolio_Admin {
                 'type'          => 'select',
                 'label'         => esc_html__( 'Order by', 'visual-portfolio' ),
                 'name'          => 'images_order_by',
+                'group'         => 'images_order',
                 'default'       => 'default',
                 'options'       => array(
                     'default' => esc_html__( 'Default', 'visual-portfolio' ),
@@ -1704,6 +1873,7 @@ class Visual_Portfolio_Admin {
                 'type'          => 'radio',
                 'label'         => esc_html__( 'Order Direction', 'visual-portfolio' ),
                 'name'          => 'images_order_direction',
+                'group'         => 'images_order',
                 'default'       => 'asc',
                 'options'       => array(
                     'asc'  => esc_html__( 'ASC', 'visual-portfolio' ),
@@ -1720,8 +1890,8 @@ class Visual_Portfolio_Admin {
                 'category'    => 'content-protection',
                 'type'        => 'pro_note',
                 'name'        => 'protection_pro_note',
-                'label'       => esc_html__( 'Pro Feature', 'visual-portfolio' ),
-                'description' => esc_html__( 'Protect your works using watermarks, password, and age gate', 'visual-portfolio' ),
+                'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                'description' => '<p>' . esc_html__( 'Protect your works using watermarks, password, and age gate', 'visual-portfolio' ) . '</p>',
                 'condition'   => array(
                     array(
                         'control'  => 'content_source',
@@ -1740,8 +1910,8 @@ class Visual_Portfolio_Admin {
                 'category'    => 'content-source-social-stream',
                 'type'        => 'pro_note',
                 'name'        => 'social_pro_note',
-                'label'       => esc_html__( 'Pro Feature', 'visual-portfolio' ),
-                'description' => esc_html__( 'Social feeds such as Instagram, Youtube, Flickr, Twitter, etc...', 'visual-portfolio' ),
+                'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                'description' => '<p>' . esc_html__( 'Display social feeds such as Instagram, Youtube, Flickr, Twitter, etc...', 'visual-portfolio' ) . '</p>',
             )
         );
 
@@ -1780,6 +1950,7 @@ class Visual_Portfolio_Admin {
                 'type'     => 'buttons',
                 'label'    => esc_html__( 'No Items Action', 'visual-portfolio' ),
                 'name'     => 'no_items_action',
+                'group'    => 'no_items_action',
                 'default'  => 'notice',
                 'options'  => array(
                     'notice' => esc_html__( 'Notice', 'visual-portfolio' ),
@@ -1790,9 +1961,10 @@ class Visual_Portfolio_Admin {
         Visual_Portfolio_Controls::register(
             array(
                 'category'    => 'content-source-general',
-                'type'        => 'text',
+                'type'        => 'textarea',
                 'placeholder' => esc_html__( 'Notice', 'visual-portfolio' ),
                 'name'        => 'no_items_notice',
+                'group'       => 'no_items_action',
                 'default'     => esc_html__( 'No items were found matching your selection.', 'visual-portfolio' ),
                 'wpml'        => true,
                 'condition'   => array(
@@ -1810,6 +1982,7 @@ class Visual_Portfolio_Admin {
                 'type'        => 'html',
                 'description' => esc_html__( 'Note: you will see the notice in the preview. Block will be hidden in the site frontend.', 'visual-portfolio' ),
                 'name'        => 'no_items_action_hide_info',
+                'group'       => 'no_items_action',
                 'condition'   => array(
                     array(
                         'control'  => 'no_items_action',
@@ -1822,13 +1995,13 @@ class Visual_Portfolio_Admin {
 
         Visual_Portfolio_Controls::register(
             array(
-                'category'   => 'content-source-general',
-                'type'       => 'checkbox',
-                'alongside'  => esc_html__( 'Stretch', 'visual-portfolio' ),
-                'name'       => 'stretch',
-                'default'    => false,
-                'hint'       => esc_attr__( 'Break container and display it wide', 'visual-portfolio' ),
-                'hint_place' => 'left',
+                'category'      => 'content-source-general',
+                'type'          => 'checkbox',
+                'alongside'     => esc_html__( 'Stretch', 'visual-portfolio' ),
+                'name'          => 'stretch',
+                'default'       => false,
+                'reload_iframe' => false,
+                'description'   => esc_attr__( 'Break container and display it wide. This option helpful for 3rd-party page builders, in the Gutenberg themes you can use the built in Wide and Fullwidth features.', 'visual-portfolio' ),
             )
         );
 
@@ -1894,14 +2067,16 @@ class Visual_Portfolio_Admin {
 
         Visual_Portfolio_Controls::register(
             array(
-                'category' => 'layouts',
-                'type'     => 'range',
-                'label'    => esc_html__( 'Gap', 'visual-portfolio' ),
-                'name'     => 'items_gap',
-                'default'  => 15,
-                'min'      => 0,
-                'max'      => 200,
-                'style'    => array(
+                'category'      => 'layouts',
+                'type'          => 'range',
+                'label'         => esc_html__( 'Gap', 'visual-portfolio' ),
+                'name'          => 'items_gap',
+                'group'         => 'layout_items_gap',
+                'default'       => 15,
+                'min'           => 0,
+                'max'           => 200,
+                'reload_iframe' => false,
+                'style'         => array(
                     array(
                         'element'  => '.vp-portfolio__items',
                         'property' => '--vp-items__gap',
@@ -1912,22 +2087,24 @@ class Visual_Portfolio_Admin {
         );
         Visual_Portfolio_Controls::register(
             array(
-                'category'    => 'layouts',
-                'type'        => 'range',
-                'label'       => esc_html__( 'Vertical Gap', 'visual-portfolio' ),
-                'description' => esc_html__( 'When empty, used Gap option', 'visual-portfolio' ),
-                'name'        => 'items_gap_vertical',
-                'default'     => '',
-                'min'         => 0,
-                'max'         => 200,
-                'style'       => array(
+                'category'      => 'layouts',
+                'type'          => 'range',
+                'label'         => esc_html__( 'Vertical Gap', 'visual-portfolio' ),
+                'description'   => esc_html__( 'When empty, used Gap option', 'visual-portfolio' ),
+                'name'          => 'items_gap_vertical',
+                'group'         => 'layout_items_gap',
+                'default'       => '',
+                'min'           => 0,
+                'max'           => 200,
+                'reload_iframe' => false,
+                'style'         => array(
                     array(
                         'element'  => '.vp-portfolio__items',
                         'property' => '--vp-items__gap-vertical',
                         'mask'     => '$px',
                     ),
                 ),
-                'condition'   => array(
+                'condition'     => array(
                     array(
                         'control'  => 'layout',
                         'operator' => '!==',
@@ -1940,26 +2117,27 @@ class Visual_Portfolio_Admin {
         /**
          * Items Style
          */
-        // phpcs:ignore
         $items_styles = Visual_Portfolio_Get::get_all_items_styles();
 
         // Styles selector.
         $items_styles_selector = array();
         foreach ( $items_styles as $name => $style ) {
             $items_styles_selector[ $name ] = array(
-                'value' => $name,
-                'title' => $style['title'],
-                'icon'  => isset( $style['icon'] ) ? $style['icon'] : '',
+                'value'                => $name,
+                'title'                => $style['title'],
+                'icon'                 => isset( $style['icon'] ) ? $style['icon'] : '',
+                'image_preview_wizard' => isset( $style['image_preview_wizard'] ) ? $style['image_preview_wizard'] : '',
             );
         }
 
         Visual_Portfolio_Controls::register(
             array(
-                'category' => 'items-style',
-                'type'     => 'icons_selector',
-                'name'     => 'items_style',
-                'default'  => 'fade',
-                'options'  => $items_styles_selector,
+                'category'     => 'items-style',
+                'type'         => 'icons_selector',
+                'name'         => 'items_style',
+                'default'      => 'fade',
+                'options'      => $items_styles_selector,
+                'setup_wizard' => true,
             )
         );
 
@@ -2002,12 +2180,14 @@ class Visual_Portfolio_Admin {
                                 'type'      => 'checkbox',
                                 'alongside' => esc_html__( 'Display Categories', 'visual-portfolio' ),
                                 'name'      => 'show_categories',
+                                'group'     => 'items_style_categories',
                                 'default'   => true,
                             );
                             $new_fields[] = array(
                                 'type'      => 'range',
                                 'label'     => esc_html__( 'Categories Count', 'visual-portfolio' ),
                                 'name'      => 'categories_count',
+                                'group'     => 'items_style_categories',
                                 'min'       => 1,
                                 'max'       => 20,
                                 'default'   => 1,
@@ -2023,6 +2203,7 @@ class Visual_Portfolio_Admin {
                                 'type'    => 'radio',
                                 'label'   => esc_html__( 'Display Date', 'visual-portfolio' ),
                                 'name'    => 'show_date',
+                                'group'   => 'items_style_date',
                                 'default' => 'false',
                                 'options' => array(
                                     'false' => esc_html__( 'Hide', 'visual-portfolio' ),
@@ -2033,10 +2214,9 @@ class Visual_Portfolio_Admin {
                             $new_fields[] = array(
                                 'type'        => 'text',
                                 'name'        => 'date_format',
-                                'placeholder' => 'F j, Y',
+                                'group'       => 'items_style_date',
                                 'default'     => 'F j, Y',
-                                'hint'        => esc_attr__( "Date format \r\n Example: F j, Y", 'visual-portfolio' ),
-                                'hint_place'  => 'left',
+                                'description' => esc_attr__( 'Date format example: F j, Y', 'visual-portfolio' ),
                                 'wpml'        => true,
                                 'condition'   => array(
                                     array(
@@ -2100,12 +2280,14 @@ class Visual_Portfolio_Admin {
                                 'type'      => 'checkbox',
                                 'alongside' => esc_html__( 'Display Excerpt', 'visual-portfolio' ),
                                 'name'      => 'show_excerpt',
+                                'group'     => 'items_style_excerpt',
                                 'default'   => false,
                             );
                             $new_fields[] = array(
                                 'type'      => 'number',
                                 'label'     => esc_html__( 'Excerpt Words Count', 'visual-portfolio' ),
                                 'name'      => 'excerpt_words_count',
+                                'group'     => 'items_style_excerpt',
                                 'default'   => 15,
                                 'min'       => 1,
                                 'max'       => 200,
@@ -2200,6 +2382,11 @@ class Visual_Portfolio_Admin {
                         'title' => esc_html__( 'Popup', 'visual-portfolio' ),
                         'icon'  => '<svg width="21" height="21" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="6.75" y="14.25" width="13.5" height="13.5" rx="1.25" transform="rotate(-90 6.75 14.25)" stroke="currentColor" stroke-width="1.5" fill="transparent"/><path d="M2 19L4.29088 16.7396" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 15.5L5.51523 15.5152L5.5 18" stroke="currentColor" stroke-width="1.5" fill="transparent" stroke-linecap="round" stroke-linejoin="round"/></svg>',
                     ),
+                    array(
+                        'value' => 'advanced',
+                        'title' => esc_html__( 'Advanced', 'visual-portfolio' ),
+                        'icon'  => '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.3 19V12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.3 7V1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 19V11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 6V1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.6 19V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.6 11V1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M0.833328 11.6667H5.83333" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.5 6.66666H12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.1667 13.3333H19.1667" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+                    ),
                 ),
             )
         );
@@ -2207,17 +2394,19 @@ class Visual_Portfolio_Admin {
         // url.
         Visual_Portfolio_Controls::register(
             array(
-                'category'  => 'items-click-action',
-                'type'      => 'radio',
-                'label'     => esc_html__( 'Target', 'visual-portfolio' ),
-                'name'      => 'items_click_action_url_target',
-                'default'   => '',
-                'options'   => array(
+                'category'      => 'items-click-action',
+                'type'          => 'radio',
+                'label'         => esc_html__( 'Target', 'visual-portfolio' ),
+                'name'          => 'items_click_action_url_target',
+                'group'         => 'items_click_action_target',
+                'default'       => '',
+                'reload_iframe' => false,
+                'options'       => array(
                     ''       => esc_html__( 'Default', 'visual-portfolio' ),
                     '_blank' => esc_html__( 'New Tab (_blank)', 'visual-portfolio' ),
                     '_top'   => esc_html__( 'Top Frame (_top)', 'visual-portfolio' ),
                 ),
-                'condition' => array(
+                'condition'     => array(
                     array(
                         'control' => 'items_click_action',
                         'value'   => 'url',
@@ -2227,12 +2416,29 @@ class Visual_Portfolio_Admin {
         );
         Visual_Portfolio_Controls::register(
             array(
-                'category'  => 'items-click-action',
-                'type'      => 'text',
-                'label'     => esc_html__( 'Rel', 'visual-portfolio' ),
-                'name'      => 'items_click_action_url_rel',
-                'default'   => '',
-                'condition' => array(
+                'category'      => 'items-click-action',
+                'type'          => 'text',
+                'label'         => esc_html__( 'Rel', 'visual-portfolio' ),
+                'name'          => 'items_click_action_url_rel',
+                'group'         => 'items_click_action_target',
+                'default'       => '',
+                'reload_iframe' => false,
+                'condition'     => array(
+                    array(
+                        'control' => 'items_click_action',
+                        'value'   => 'url',
+                    ),
+                ),
+            )
+        );
+        Visual_Portfolio_Controls::register(
+            array(
+                'category'    => 'items-click-action',
+                'type'        => 'pro_note',
+                'name'        => 'items_click_action_url_pro_note',
+                'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                'description' => '<p>' . esc_html__( 'Link URL click priority', 'visual-portfolio' ) . '</p>',
+                'condition'   => array(
                     array(
                         'control' => 'items_click_action',
                         'value'   => 'url',
@@ -2244,12 +2450,14 @@ class Visual_Portfolio_Admin {
         // popup.
         Visual_Portfolio_Controls::register(
             array(
-                'category'  => 'items-click-action',
-                'type'      => 'select',
-                'label'     => esc_html__( 'Title Source', 'visual-portfolio' ),
-                'name'      => 'items_click_action_popup_title_source',
-                'default'   => 'title',
-                'options'   => array(
+                'category'      => 'items-click-action',
+                'type'          => 'select',
+                'label'         => esc_html__( 'Title Source', 'visual-portfolio' ),
+                'name'          => 'items_click_action_popup_title_source',
+                'group'         => 'popup_title_source',
+                'default'       => 'title',
+                'reload_iframe' => false,
+                'options'       => array(
                     'none'             => esc_html__( 'None', 'visual-portfolio' ),
                     'title'            => esc_html__( 'Image Title', 'visual-portfolio' ),
                     'caption'          => esc_html__( 'Image Caption', 'visual-portfolio' ),
@@ -2257,8 +2465,9 @@ class Visual_Portfolio_Admin {
                     'description'      => esc_html__( 'Image Description', 'visual-portfolio' ),
                     'item_title'       => esc_html__( 'Item Title', 'visual-portfolio' ),
                     'item_description' => esc_html__( 'Item Description', 'visual-portfolio' ),
+                    'item_author'      => esc_html__( 'Item Author', 'visual-portfolio' ),
                 ),
-                'condition' => array(
+                'condition'     => array(
                     array(
                         'control' => 'items_click_action',
                         'value'   => 'popup_gallery',
@@ -2268,12 +2477,14 @@ class Visual_Portfolio_Admin {
         );
         Visual_Portfolio_Controls::register(
             array(
-                'category'  => 'items-click-action',
-                'type'      => 'select',
-                'label'     => esc_html__( 'Description Source', 'visual-portfolio' ),
-                'name'      => 'items_click_action_popup_description_source',
-                'default'   => 'description',
-                'options'   => array(
+                'category'      => 'items-click-action',
+                'type'          => 'select',
+                'label'         => esc_html__( 'Description Source', 'visual-portfolio' ),
+                'name'          => 'items_click_action_popup_description_source',
+                'group'         => 'popup_title_source',
+                'default'       => 'description',
+                'reload_iframe' => false,
+                'options'       => array(
                     'none'             => esc_html__( 'None', 'visual-portfolio' ),
                     'title'            => esc_html__( 'Image Title', 'visual-portfolio' ),
                     'caption'          => esc_html__( 'Image Caption', 'visual-portfolio' ),
@@ -2281,8 +2492,9 @@ class Visual_Portfolio_Admin {
                     'description'      => esc_html__( 'Image Description', 'visual-portfolio' ),
                     'item_title'       => esc_html__( 'Item Title', 'visual-portfolio' ),
                     'item_description' => esc_html__( 'Item Description', 'visual-portfolio' ),
+                    'item_author'      => esc_html__( 'Item Author', 'visual-portfolio' ),
                 ),
-                'condition' => array(
+                'condition'     => array(
                     array(
                         'control' => 'items_click_action',
                         'value'   => 'popup_gallery',
@@ -2294,13 +2506,33 @@ class Visual_Portfolio_Admin {
             array(
                 'category'    => 'items-click-action',
                 'type'        => 'pro_note',
-                'name'        => 'items_click_action_pro_note',
-                'label'       => esc_html__( 'Pro Feature', 'visual-portfolio' ),
-                'description' => esc_html__( 'Display pages in popup iframe, not just images.', 'visual-portfolio' ),
+                'name'        => 'items_click_action_popup_pro_note',
+                'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                'description' => '<ul>
+                                    <li>' . esc_html__( 'Manage media object priority', 'visual-portfolio' ) . '</li>
+                                    <li>' . esc_html__( 'Quick View for posts and pages', 'visual-portfolio' ) . '</li>
+                                    <li>' . esc_html__( 'Popup media item deep linking', 'visual-portfolio' ) . '</li>
+                                    <li>' . esc_html__( 'etc...', 'visual-portfolio' ) . '</li>
+                                </ul>',
                 'condition'   => array(
                     array(
                         'control' => 'items_click_action',
                         'value'   => 'popup_gallery',
+                    ),
+                ),
+            )
+        );
+        Visual_Portfolio_Controls::register(
+            array(
+                'category'    => 'items-click-action',
+                'type'        => 'pro_note',
+                'name'        => 'items_click_action_advanced_pro_note',
+                'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                'description' => '<p>' . esc_html__( 'Deeply customize actions of clicks on different types of items and links.', 'visual-portfolio' ) . '</p>',
+                'condition'   => array(
+                    array(
+                        'control' => 'items_click_action',
+                        'value'   => 'advanced',
                     ),
                 ),
             )
@@ -2410,7 +2642,7 @@ class Visual_Portfolio_Admin {
                     'controls' => array(),
                 ),
             ),
-            // phpcs:ignore
+            // phpcs:ignore Squiz.PHP.CommentedOutCode.Found, Squiz.Commenting.BlockComment.NoEmptyLineBefore
             /*
              * Example:
                 array(
@@ -2428,7 +2660,7 @@ class Visual_Portfolio_Admin {
         // Extend specific filter controls.
         foreach ( $filters as $name => $filter ) {
             if ( isset( $filter['controls'] ) ) {
-                // phpcs:ignore
+                // phpcs:ignore Squiz.PHP.CommentedOutCode.Found, Squiz.Commenting.BlockComment.NoEmptyLineBefore
                 /*
                  * Example:
                     array(
@@ -2450,11 +2682,12 @@ class Visual_Portfolio_Admin {
         }
         Visual_Portfolio_Controls::register(
             array(
-                'category' => 'filter',
-                'type'     => 'icons_selector',
-                'name'     => 'filter',
-                'default'  => 'minimal',
-                'options'  => $filters_selector,
+                'category'     => 'filter',
+                'type'         => 'icons_selector',
+                'name'         => 'filter',
+                'default'      => 'minimal',
+                'options'      => $filters_selector,
+                'setup_wizard' => true,
             )
         );
 
@@ -2539,7 +2772,7 @@ class Visual_Portfolio_Admin {
                     'controls' => array(),
                 ),
             ),
-            // phpcs:ignore
+            // phpcs:ignore Squiz.PHP.CommentedOutCode.Found, Squiz.Commenting.BlockComment.NoEmptyLineBefore
             /*
              * Example:
                 array(
@@ -2557,7 +2790,7 @@ class Visual_Portfolio_Admin {
         // Extend specific sort controls.
         foreach ( $sorts as $name => $sort ) {
             if ( isset( $sort['controls'] ) ) {
-                // phpcs:ignore
+                // phpcs:ignore Squiz.PHP.CommentedOutCode.Found, Squiz.Commenting.BlockComment.NoEmptyLineBefore
                 /*
                  * Example:
                     array(
@@ -2630,8 +2863,8 @@ class Visual_Portfolio_Admin {
                 'category'    => 'search',
                 'type'        => 'pro_note',
                 'name'        => 'search_pro_note',
-                'label'       => esc_html__( 'Pro Feature', 'visual-portfolio' ),
-                'description' => esc_html__( 'The search module is only available for Pro users.', 'visual-portfolio' ),
+                'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                'description' => '<p>' . esc_html__( 'The search module is only available for Pro users.', 'visual-portfolio' ) . '</p>',
             )
         );
 
@@ -2654,7 +2887,7 @@ class Visual_Portfolio_Admin {
                     'controls' => array(),
                 ),
             ),
-            // phpcs:ignore
+            // phpcs:ignore Squiz.PHP.CommentedOutCode.Found, Squiz.Commenting.BlockComment.NoEmptyLineBefore
             /*
              * Example:
                 array(
@@ -2672,7 +2905,7 @@ class Visual_Portfolio_Admin {
         // Extend specific pagination controls.
         foreach ( $pagination as $name => $pagin ) {
             if ( isset( $pagin['controls'] ) ) {
-                // phpcs:ignore
+                // phpcs:ignore Squiz.PHP.CommentedOutCode.Found, Squiz.Commenting.BlockComment.NoEmptyLineBefore
                 /*
                  * Example:
                     array(
@@ -2735,12 +2968,12 @@ class Visual_Portfolio_Admin {
 
         Visual_Portfolio_Controls::register(
             array(
-                'category'  => 'pagination',
-                'label'     => esc_html__( 'Type', 'visual-portfolio' ),
-                'type'      => 'icons_selector',
-                'name'      => 'pagination',
-                'default'   => 'load-more',
-                'options'   => array(
+                'category' => 'pagination',
+                'label'    => esc_html__( 'Type', 'visual-portfolio' ),
+                'type'     => 'icons_selector',
+                'name'     => 'pagination',
+                'default'  => 'load-more',
+                'options'  => array(
                     array(
                         'value' => 'paged',
                         'title' => esc_html__( 'Paged', 'visual-portfolio' ),
@@ -2776,43 +3009,13 @@ class Visual_Portfolio_Admin {
         );
         Visual_Portfolio_Controls::register(
             array(
-                'category'  => 'pagination',
-                'type'      => 'html',
-                'label'     => esc_html__( 'Texts', 'visual-portfolio' ),
-                'name'      => 'pagination_infinite_texts',
-                'condition' => array(
-                    array(
-                        'control'  => 'pagination',
-                        'operator' => '==',
-                        'value'    => 'infinite',
-                    ),
-                ),
-            )
-        );
-        Visual_Portfolio_Controls::register(
-            array(
-                'category'  => 'pagination',
-                'type'      => 'html',
-                'label'     => esc_html__( 'Texts', 'visual-portfolio' ),
-                'name'      => 'pagination_load_more_texts',
-                'condition' => array(
-                    array(
-                        'control'  => 'pagination',
-                        'operator' => '==',
-                        'value'    => 'load-more',
-                    ),
-                ),
-            )
-        );
-        Visual_Portfolio_Controls::register(
-            array(
                 'category'    => 'pagination',
                 'type'        => 'text',
+                'label'       => esc_html__( 'Texts', 'visual-portfolio' ),
                 'name'        => 'pagination_infinite_text_load',
+                'group'       => 'pagination_texts',
                 'default'     => esc_attr__( 'Load More', 'visual-portfolio' ),
-                'placeholder' => esc_attr__( 'Load more button label', 'visual-portfolio' ),
-                'hint'        => esc_attr__( 'Load more button label', 'visual-portfolio' ),
-                'hint_place'  => 'left',
+                'description' => esc_attr__( 'Load more button label', 'visual-portfolio' ),
                 'wpml'        => true,
                 'condition'   => array(
                     array(
@@ -2828,10 +3031,9 @@ class Visual_Portfolio_Admin {
                 'category'    => 'pagination',
                 'type'        => 'text',
                 'name'        => 'pagination_infinite_text_loading',
+                'group'       => 'pagination_texts',
                 'default'     => esc_attr__( 'Loading More...', 'visual-portfolio' ),
-                'placeholder' => esc_attr__( 'Loading more button label', 'visual-portfolio' ),
-                'hint'        => esc_attr__( 'Loading more button label', 'visual-portfolio' ),
-                'hint_place'  => 'left',
+                'description' => esc_attr__( 'Loading more button label', 'visual-portfolio' ),
                 'wpml'        => true,
                 'condition'   => array(
                     array(
@@ -2845,12 +3047,11 @@ class Visual_Portfolio_Admin {
         Visual_Portfolio_Controls::register(
             array(
                 'category'    => 'pagination',
-                'type'        => 'text',
+                'type'        => 'textarea',
                 'name'        => 'pagination_infinite_text_end_list',
+                'group'       => 'pagination_texts',
                 'default'     => esc_attr__( 'You’ve reached the end of the list', 'visual-portfolio' ),
-                'placeholder' => esc_attr__( 'End of the list text', 'visual-portfolio' ),
-                'hint'        => esc_attr__( 'End of the list text', 'visual-portfolio' ),
-                'hint_place'  => 'left',
+                'description' => esc_attr__( 'End of the list text', 'visual-portfolio' ),
                 'wpml'        => true,
                 'condition'   => array(
                     array(
@@ -2865,11 +3066,11 @@ class Visual_Portfolio_Admin {
             array(
                 'category'    => 'pagination',
                 'type'        => 'text',
+                'label'       => esc_html__( 'Texts', 'visual-portfolio' ),
                 'name'        => 'pagination_load_more_text_load',
+                'group'       => 'pagination_texts',
                 'default'     => esc_attr__( 'Load More', 'visual-portfolio' ),
-                'placeholder' => esc_attr__( 'Load more button label', 'visual-portfolio' ),
-                'hint'        => esc_attr__( 'Load more button label', 'visual-portfolio' ),
-                'hint_place'  => 'left',
+                'description' => esc_attr__( 'Load more button label', 'visual-portfolio' ),
                 'wpml'        => true,
                 'condition'   => array(
                     array(
@@ -2885,10 +3086,9 @@ class Visual_Portfolio_Admin {
                 'category'    => 'pagination',
                 'type'        => 'text',
                 'name'        => 'pagination_load_more_text_loading',
+                'group'       => 'pagination_texts',
                 'default'     => esc_attr__( 'Loading More...', 'visual-portfolio' ),
-                'placeholder' => esc_attr__( 'Loading more button label', 'visual-portfolio' ),
-                'hint'        => esc_attr__( 'Loading more button label', 'visual-portfolio' ),
-                'hint_place'  => 'left',
+                'description' => esc_attr__( 'Loading more button label', 'visual-portfolio' ),
                 'wpml'        => true,
                 'condition'   => array(
                     array(
@@ -2902,12 +3102,11 @@ class Visual_Portfolio_Admin {
         Visual_Portfolio_Controls::register(
             array(
                 'category'    => 'pagination',
-                'type'        => 'text',
+                'type'        => 'textarea',
                 'name'        => 'pagination_load_more_text_end_list',
+                'group'       => 'pagination_texts',
                 'default'     => esc_attr__( 'You’ve reached the end of the list', 'visual-portfolio' ),
-                'placeholder' => esc_attr__( 'End of the list text', 'visual-portfolio' ),
-                'hint'        => esc_attr__( 'End of the list text', 'visual-portfolio' ),
-                'hint_place'  => 'left',
+                'description' => esc_attr__( 'End of the list text', 'visual-portfolio' ),
                 'wpml'        => true,
                 'condition'   => array(
                     array(
@@ -2950,12 +3149,14 @@ class Visual_Portfolio_Admin {
         );
         Visual_Portfolio_Controls::register(
             array(
-                'category'  => 'pagination',
-                'type'      => 'checkbox',
-                'alongside' => esc_html__( 'Scroll to Top', 'visual-portfolio' ),
-                'name'      => 'pagination_paged__scroll_top',
-                'default'   => true,
-                'condition' => array(
+                'category'      => 'pagination',
+                'type'          => 'checkbox',
+                'alongside'     => esc_html__( 'Scroll to Top', 'visual-portfolio' ),
+                'name'          => 'pagination_paged__scroll_top',
+                'group'         => 'pagination_scroll_top',
+                'default'       => true,
+                'reload_iframe' => false,
+                'condition'     => array(
                     array(
                         'control' => 'pagination',
                         'value'   => 'paged',
@@ -2965,12 +3166,14 @@ class Visual_Portfolio_Admin {
         );
         Visual_Portfolio_Controls::register(
             array(
-                'category'  => 'pagination',
-                'type'      => 'number',
-                'label'     => esc_html__( 'Scroll to Top Offset', 'visual-portfolio' ),
-                'name'      => 'pagination_paged__scroll_top_offset',
-                'default'   => 30,
-                'condition' => array(
+                'category'      => 'pagination',
+                'type'          => 'number',
+                'label'         => esc_html__( 'Scroll to Top Offset', 'visual-portfolio' ),
+                'name'          => 'pagination_paged__scroll_top_offset',
+                'group'         => 'pagination_scroll_top',
+                'default'       => 30,
+                'reload_iframe' => false,
+                'condition'     => array(
                     array(
                         'control' => 'pagination',
                         'value'   => 'paged',
@@ -2997,6 +3200,22 @@ class Visual_Portfolio_Admin {
                 ),
             )
         );
+        Visual_Portfolio_Controls::register(
+            array(
+                'category'    => 'pagination',
+                'type'        => 'pro_note',
+                'name'        => 'pagination_infinite_additional_options_pro_note',
+                'label'       => esc_html__( 'Premium Only', 'visual-portfolio' ),
+                'description' => '<p>' . esc_html__( 'Adjust the loading threshold, limit the number of automatic loads and run the infinite scroll only after the Load button click.', 'visual-portfolio' ) . '</p>',
+                'condition'   => array(
+                    array(
+                        'control'  => 'pagination',
+                        'operator' => '==',
+                        'value'    => 'infinite',
+                    ),
+                ),
+            )
+        );
 
         /**
          * Code Editor
@@ -3009,10 +3228,10 @@ class Visual_Portfolio_Admin {
                 'max_lines'        => 20,
                 'min_lines'        => 5,
                 'mode'             => 'css',
-                'mode'             => 'css',
                 'allow_modal'      => true,
                 'classes_tree'     => true,
                 'encode'           => true,
+                'reload_iframe'    => false,
                 'code_placeholder' => "selector {\n\n}",
                 'default'          => '',
                 'description'      => '<p></p>
@@ -3234,7 +3453,8 @@ selector p {
         } else {
             $the_query = new WP_Term_Query(
                 array(
-                    'include' => $selected_ids,
+                    'include'    => $selected_ids,
+                    'hide_empty' => false,
                 )
             );
         }
@@ -3269,8 +3489,7 @@ selector p {
             wp_die();
         }
 
-        // phpcs:ignore
-        echo json_encode( $oembed );
+        echo wp_json_encode( $oembed );
 
         wp_die();
     }

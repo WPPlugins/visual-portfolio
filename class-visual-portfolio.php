@@ -2,9 +2,9 @@
 /**
  * Plugin Name:  Visual Portfolio, Posts & Image Gallery
  * Description:  Modern gallery and portfolio plugin with advanced layouts editor. Clean and powerful gallery styles with enormous settings in the Gutenberg block.
- * Version:      2.15.6
- * Author:       nK
- * Author URI:   https://nkdev.info
+ * Version:      2.22.0
+ * Author:       Visual Portfolio Team
+ * Author URI:   https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=byline
  * License:      GPLv2 or later
  * License URI:  https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:  visual-portfolio
@@ -173,6 +173,7 @@ class Visual_Portfolio {
         // Deprecations run before all features.
         require_once $this->plugin_path . 'classes/class-deprecated.php';
 
+        require_once $this->plugin_path . 'classes/class-security.php';
         require_once $this->plugin_path . 'gutenberg/utils/control-condition-check/index.php';
         require_once $this->plugin_path . 'gutenberg/utils/control-get-value/index.php';
         require_once $this->plugin_path . 'gutenberg/utils/controls-dynamic-css/index.php';
@@ -200,6 +201,7 @@ class Visual_Portfolio {
         require_once $this->plugin_path . 'classes/class-controls.php';
         require_once $this->plugin_path . 'classes/class-supported-themes.php';
         require_once $this->plugin_path . 'classes/class-archive-mapping.php';
+        require_once $this->plugin_path . 'classes/class-sitemap.php';
 
         // 3rd code integration.
         require_once $this->plugin_path . 'classes/3rd/plugins/class-a3-lazy-load.php';
@@ -207,6 +209,7 @@ class Visual_Portfolio {
         require_once $this->plugin_path . 'classes/3rd/plugins/class-elementor.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-ewww-image-optimizer.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-imagify.php';
+        require_once $this->plugin_path . 'classes/3rd/plugins/class-jetpack.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-lazy-loading-responsive-images.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-paid-memberships-pro.php';
         require_once $this->plugin_path . 'classes/3rd/plugins/class-sg-cachepress.php';

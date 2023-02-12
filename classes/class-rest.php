@@ -61,6 +61,17 @@ class Visual_Portfolio_Rest extends WP_REST_Controller {
                 'permission_callback' => array( $this, 'update_layout_permission' ),
             )
         );
+
+        // Update gallery items count notice state.
+        register_rest_route(
+            $namespace,
+            '/update_gallery_items_count_notice_state/',
+            array(
+                'methods'             => WP_REST_Server::EDITABLE,
+                'callback'            => array( $this, 'update_gallery_items_count_notice_state' ),
+                'permission_callback' => array( $this, 'update_gallery_items_count_notice_state_permission' ),
+            )
+        );
     }
 
     /**
@@ -69,11 +80,17 @@ class Visual_Portfolio_Rest extends WP_REST_Controller {
      * @return mixed
      */
     public function get_layouts_permission() {
-        if ( ! current_user_can( 'read_posts' ) ) {
-            return $this->error( 'vpf_data_cannot_read', esc_html__( 'Sorry, you are not allowed to read saved layouts data.', 'visual-portfolio' ) );
+        if ( current_user_can( 'edit_posts' ) ) {
+            return true;
         }
 
-        return true;
+        foreach ( get_post_types( array( 'show_in_rest' => true ), 'objects' ) as $post_type ) {
+            if ( current_user_can( $post_type->cap->edit_posts ) ) {
+                return true;
+            }
+        }
+
+        return $this->error( 'not_allowed', esc_html__( 'Sorry, you are not allowed to get list of saved layouts.', 'visual-portfolio' ), true );
     }
 
     /**
@@ -112,11 +129,19 @@ class Visual_Portfolio_Rest extends WP_REST_Controller {
     /**
      * Update layout data permission.
      *
-     * @return mixed
+     * @param WP_REST_Request $request Full details about the request.
+     *
+     * @return true|WP_Error
      */
-    public function update_layout_permission() {
-        if ( ! current_user_can( 'edit_posts' ) ) {
-            return $this->error( 'vpf_data_cannot_read', esc_html__( 'Sorry, you are not allowed to edit saved layouts data.', 'visual-portfolio' ) );
+    public function update_layout_permission( $request ) {
+        $post_id = isset( $request['post_id'] ) ? intval( $request['post_id'] ) : 0;
+
+        if ( ! $post_id ) {
+            return $this->error( 'post_id_required', esc_html__( 'Post ID is required for this request.', 'visual-portfolio' ), true );
+        }
+
+        if ( ! current_user_can( 'edit_post', $post_id ) ) {
+            return $this->error( 'not_allowed', esc_html__( 'Sorry, you are not allowed to edit saved layouts data.', 'visual-portfolio' ), true );
         }
 
         return true;
@@ -154,13 +179,45 @@ class Visual_Portfolio_Rest extends WP_REST_Controller {
                     }
 
                     update_post_meta( $post_id, $prefixed_name, $result );
-                } else {
-                    update_post_meta( $post_id, $prefixed_name, false );
                 }
             }
         }
 
-        return $this->success( $meta );
+        return $this->success( true );
+    }
+
+    /**
+     * Update gallery items count notice state permission.
+     *
+     * @param WP_REST_Request $request Full details about the request.
+     *
+     * @return true|WP_Error
+     */
+    public function update_gallery_items_count_notice_state_permission( $request ) {
+        $post_id = isset( $request['post_id'] ) ? intval( $request['post_id'] ) : 0;
+
+        if ( ! $post_id || ! current_user_can( 'manage_options' ) ) {
+            return $this->error( 'user_dont_have_permission', esc_html__( 'User don\'t have permissions to change options.', 'visual-portfolio' ), true );
+        }
+
+        if ( ! current_user_can( 'edit_post', $post_id ) ) {
+            return $this->error( 'user_dont_have_permission', esc_html__( 'User don\'t have permissions to change options.', 'visual-portfolio' ), true );
+        }
+
+        return true;
+    }
+
+    /**
+     * Update layout data.
+     *
+     * @param WP_REST_Request $request Full details about the request.
+     *
+     * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
+     */
+    public function update_gallery_items_count_notice_state( $request ) {
+        update_option( 'visual_portfolio_items_count_notice_state', $request->get_param( 'notice_state' ) );
+
+        return $this->success( true );
     }
 
     /**
@@ -182,11 +239,16 @@ class Visual_Portfolio_Rest extends WP_REST_Controller {
     /**
      * Error rest.
      *
-     * @param mixed $code     error code.
-     * @param mixed $response response data.
+     * @param mixed   $code       error code.
+     * @param mixed   $response   response data.
+     * @param boolean $true_error use true error response to stop the code processing.
      * @return mixed
      */
-    public function error( $code, $response ) {
+    public function error( $code, $response, $true_error = false ) {
+        if ( $true_error ) {
+            return new WP_Error( $code, $response, array( 'status' => 401 ) );
+        }
+
         return new WP_REST_Response(
             array(
                 'error'      => true,

@@ -86,6 +86,12 @@ class Visual_Portfolio_Gutenberg_Block {
                         );
                     }
                     break;
+                case 'sortable':
+                    $attributes[ $control['name'] ]['type']  = 'array';
+                    $attributes[ $control['name'] ]['items'] = array(
+                        'type' => 'string',
+                    );
+                    break;
                 case 'gallery':
                     $attributes[ $control['name'] ]['type']  = 'array';
                     $attributes[ $control['name'] ]['items'] = array(
@@ -110,7 +116,7 @@ class Visual_Portfolio_Gutenberg_Block {
         }
 
         register_block_type(
-            'visual-portfolio/block',
+            visual_portfolio()->plugin_path . 'gutenberg/block',
             array(
                 'render_callback' => array( $this, 'block_render' ),
                 'attributes'      => $attributes,
@@ -126,8 +132,6 @@ class Visual_Portfolio_Gutenberg_Block {
      * @return string
      */
     public function block_render( $attributes ) {
-        ob_start();
-
         $attributes = array_merge(
             array(
                 'align'     => '',
@@ -146,23 +150,13 @@ class Visual_Portfolio_Gutenberg_Block {
             $class_name .= ' ' . $attributes['className'];
         }
 
-        $html_atts = 'class="' . esc_attr( $class_name ) . '"';
+        $result = '<div class="' . esc_attr( $class_name ) . '"' . ( isset( $attributes['ghostkitSR'] ) && $attributes['ghostkitSR'] ? ' data-ghostkit-sr="' . esc_attr( $attributes['ghostkitSR'] ) . '"' : '' ) . '>';
 
-        // Ghost Kit animate on scroll support.
-        if ( isset( $attributes['ghostkitSR'] ) && $attributes['ghostkitSR'] ) {
-            $html_atts .= ' data-ghostkit-sr="' . esc_attr( $attributes['ghostkitSR'] ) . '"';
-        }
+        $result .= Visual_Portfolio_Get::get( $attributes );
 
-        ?>
-        <div <?php echo $html_atts; // phpcs:ignore ?>>
-            <?php
-            // phpcs:ignore
-            echo Visual_Portfolio_Get::get( $attributes );
-            ?>
-        </div>
-        <?php
+        $result .= '</div>';
 
-        return ob_get_clean();
+        return $result;
     }
 
     /**
@@ -174,14 +168,14 @@ class Visual_Portfolio_Gutenberg_Block {
             'visual-portfolio-gutenberg',
             plugins_url( '../gutenberg/index.min.js', __FILE__ ),
             array( 'wp-i18n', 'wp-element', 'wp-components', 'jquery' ),
-            '2.15.6',
+            '2.22.0',
             true
         );
         wp_enqueue_style(
             'visual-portfolio-gutenberg',
             plugins_url( '../gutenberg/style.min.css', __FILE__ ),
             array(),
-            '2.15.6'
+            '2.22.0'
         );
         wp_style_add_data( 'visual-portfolio-gutenberg', 'rtl', 'replace' );
         wp_style_add_data( 'visual-portfolio-gutenberg', 'suffix', '.min' );
@@ -190,11 +184,14 @@ class Visual_Portfolio_Gutenberg_Block {
             'visual-portfolio-gutenberg',
             'VPGutenbergVariables',
             array(
-                'nonce'               => wp_create_nonce( 'vp-ajax-nonce' ),
-                'plugin_name'         => visual_portfolio()->plugin_name,
-                'plugin_url'          => visual_portfolio()->plugin_url,
-                'controls'            => Visual_Portfolio_Controls::get_registered_array(),
-                'controls_categories' => Visual_Portfolio_Controls::get_registered_categories(),
+                'nonce'                     => wp_create_nonce( 'vp-ajax-nonce' ),
+                'plugin_name'               => visual_portfolio()->plugin_name,
+                'plugin_url'                => visual_portfolio()->plugin_url,
+                'admin_url'                 => get_admin_url(),
+                'controls'                  => Visual_Portfolio_Controls::get_registered_array(),
+                'controls_categories'       => Visual_Portfolio_Controls::get_registered_categories(),
+                'items_count_notice'        => get_option( 'visual_portfolio_items_count_notice_state', 'show' ),
+                'items_count_notice_limit'  => 40,
             )
         );
 
@@ -203,7 +200,7 @@ class Visual_Portfolio_Gutenberg_Block {
             'visual-portfolio-gutenberg-custom-post-meta',
             plugins_url( '../gutenberg/custom-post-meta.min.js', __FILE__ ),
             array( 'wp-i18n', 'wp-element', 'wp-components', 'wp-plugins', 'jquery' ),
-            '2.15.6',
+            '2.22.0',
             true
         );
 

@@ -27,6 +27,12 @@ class Visual_Portfolio_Supported_Themes {
         $result = false;
 
         switch ( get_template() ) {
+            case 'twentytwentytwo':
+                $result = array(
+                    'name' => 'vpf-twentytwentytwo',
+                    'url'  => visual_portfolio()->plugin_url . 'assets/css/theme-twentytwentytwo.min.css',
+                );
+                break;
             case 'twentytwentyone':
                 $result = array(
                     'name' => 'vpf-twentytwentyone',
@@ -86,7 +92,7 @@ class Visual_Portfolio_Supported_Themes {
     public function wp_enqueue_scripts() {
         $theme_compat = $this->get_theme_compatibility_style();
         if ( $theme_compat ) {
-            wp_enqueue_style( $theme_compat['name'], $theme_compat['url'], array(), '2.15.6' );
+            wp_enqueue_style( $theme_compat['name'], $theme_compat['url'], array(), '2.22.0' );
             wp_style_add_data( $theme_compat['name'], 'rtl', 'replace' );
             wp_style_add_data( $theme_compat['name'], 'suffix', '.min' );
         }

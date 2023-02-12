@@ -14,6 +14,4 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! isset( $args['image'] ) || ! $args['image'] ) {
     return;
 }
-
-// phpcs:ignore
-echo $args['image'];
+echo wp_kses( $args['image'], 'vp_image' );

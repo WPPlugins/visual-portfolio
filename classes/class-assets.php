@@ -47,7 +47,7 @@ class Visual_Portfolio_Assets {
         add_action( 'wp_head', array( $this, 'localize_global_data' ) );
 
         // noscript tag.
-        add_filter( 'style_loader_tag', array( $this, 'style_loader_tag_noscript' ), 10, 2 );
+        add_action( 'wp_head', array( $this, 'add_noscript_styles' ) );
 
         // parse shortcodes from post content.
         add_filter( 'wp', array( $this, 'maybe_parse_shortcodes_from_content' ), 10 );
@@ -78,6 +78,20 @@ class Visual_Portfolio_Assets {
     }
 
     /**
+     * Remove stored assets. May be used for advanced functionality.
+     *
+     * @param string $name - asset name.
+     * @param string $type - assets type [script|style|template_style].
+     */
+    public static function remove_stored_assets( $name, $type = 'script' ) {
+        if ( ! isset( self::$stored_assets[ $type ][ $name ] ) ) {
+            return;
+        }
+
+        unset( self::$stored_assets[ $type ][ $name ] );
+    }
+
+    /**
      * Enqueue stored assets.
      *
      * @param string $type - assets type [script|style|template_style].
@@ -105,11 +119,11 @@ class Visual_Portfolio_Assets {
         foreach ( self::$stored_assets[ $type ] as $name => $data ) {
             if ( isset( $data['value'] ) && $data['value'] ) {
                 if ( 'script' === $type ) {
-                    wp_enqueue_script( $name, '', array(), '2.15.6', true );
+                    wp_enqueue_script( $name, '', array(), '2.22.0', true );
                 } elseif ( is_string( $data['value'] ) ) {
-                    visual_portfolio()->include_template_style( $name, $data['value'], array(), '2.15.6' );
+                    visual_portfolio()->include_template_style( $name, $data['value'], array(), '2.22.0' );
                 } else {
-                    wp_enqueue_style( $name, '', array(), '2.15.6' );
+                    wp_enqueue_style( $name, '', array(), '2.22.0' );
                 }
 
                 self::$stored_assets[ $type ]['value'] = false;
@@ -128,7 +142,6 @@ class Visual_Portfolio_Assets {
         do_action( 'vpf_before_assets_enqueue', $options, $options['id'] );
 
         self::store_used_assets( 'visual-portfolio', true, 'style', 9 );
-        self::store_used_assets( 'visual-portfolio-noscript', true, 'style', 9 );
         self::store_used_assets( 'visual-portfolio-notices-default', true, 'style', 9 );
         self::store_used_assets(
             'visual-portfolio-notices-default',
@@ -249,6 +262,11 @@ class Visual_Portfolio_Assets {
                 $pagination_style_pref = '/' . $options['pagination_style'];
             }
 
+            // Infinite scroll pagination script.
+            if ( 'infinite' === $options['pagination'] ) {
+                self::store_used_assets( 'visual-portfolio-pagination-infinite', true, 'script' );
+            }
+
             // Minimal page pagination helpful script.
             if ( 'minimal' === $options['pagination_style'] && 'paged' === $options['pagination'] ) {
                 self::store_used_assets( 'visual-portfolio-pagination-minimal-paged', true, 'script' );
@@ -274,20 +292,20 @@ class Visual_Portfolio_Assets {
 
             // Enqueue custom CSS.
             if ( $dynamic_styles_inline_style ) {
-                wp_register_style( $controls_css_handle, false, array(), '2.15.6' );
+                wp_register_style( $controls_css_handle, false, array(), '2.22.0' );
                 wp_enqueue_style( $controls_css_handle );
                 wp_add_inline_style( $controls_css_handle, $dynamic_styles ? $dynamic_styles : ' ' );
 
                 // Enqueue JS instead of CSS when rendering in <body> to prevent W3C errors.
             } elseif ( ! wp_script_is( $controls_css_handle, 'enqueued' ) ) {
-                wp_register_script( $controls_css_handle, false, array(), '2.15.6', true );
+                wp_register_script( $controls_css_handle, false, array(), '2.22.0', true );
                 wp_enqueue_script( $controls_css_handle );
                 wp_add_inline_script(
                     $controls_css_handle,
                     '(function(){
                         var styleTag = document.createElement("style");
                         styleTag.id = "' . esc_attr( $controls_css_handle ) . '-inline-css";
-                        styleTag.innerHTML = "' . preg_replace( "/[\r\n]+/", ' ', ( $dynamic_styles ? $dynamic_styles : ' ' ) ) . '";
+                        styleTag.innerHTML = ' . wp_json_encode( $dynamic_styles ? $dynamic_styles : ' ' ) . ';
                         document.body.appendChild(styleTag);
                     }());'
                 );
@@ -353,12 +371,7 @@ class Visual_Portfolio_Assets {
 
         // fjGallery.
         if ( apply_filters( 'vpf_enqueue_plugin_flickr_justified_gallery', true ) ) {
-            wp_register_script( 'flickr-justified-gallery', visual_portfolio()->plugin_url . 'assets/vendor/flickr-justified-gallery/dist/fjGallery.min.js', array( 'jquery' ), '1.0.3', true );
-        }
-
-        // Object Fit Images.
-        if ( apply_filters( 'vpf_enqueue_plugin_object_fit_images', true ) ) {
-            wp_register_script( 'object-fit-images', visual_portfolio()->plugin_url . 'assets/vendor/object-fit-images/dist/ofi.min.js', array(), '3.2.4', true );
+            wp_register_script( 'flickr-justified-gallery', visual_portfolio()->plugin_url . 'assets/vendor/flickr-justified-gallery/dist/fjGallery.min.js', array( 'jquery' ), '2.1.2', true );
         }
 
         // PhotoSwipe.
@@ -382,8 +395,8 @@ class Visual_Portfolio_Assets {
                 wp_register_style( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper-5-3-6/swiper.min.css', array(), '5.3.6' );
                 wp_register_script( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper-5-3-6/swiper.min.js', array(), '5.3.6', true );
             } else {
-                wp_register_style( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper/swiper-bundle.min.css', array(), '6.3.2' );
-                wp_register_script( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper/swiper-bundle.min.js', array(), '6.3.2', true );
+                wp_register_style( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper/swiper-bundle.min.css', array(), '8.3.2' );
+                wp_register_script( 'swiper', visual_portfolio()->plugin_url . 'assets/vendor/swiper/swiper-bundle.min.js', array(), '8.3.2', true );
             }
         }
 
@@ -395,42 +408,15 @@ class Visual_Portfolio_Assets {
 
         // LazySizes.
         if ( apply_filters( 'vpf_enqueue_plugin_lazysizes', true ) ) {
+            wp_register_script( 'lazysizes-config', visual_portfolio()->plugin_url . 'assets/js/lazysizes-cfg.min.js', array(), '2.22.0', true );
             wp_register_script( 'lazysizes-object-fit-cover', visual_portfolio()->plugin_url . 'assets/js/lazysizes-object-fit-cover.min.js', array(), '4.1.0', true );
-            wp_register_script( 'lazysizes-config', visual_portfolio()->plugin_url . 'assets/js/lazysizes-cfg.min.js', array(), '2.15.6', true );
-            wp_register_script( 'lazysizes', visual_portfolio()->plugin_url . 'assets/vendor/lazysizes/lazysizes.min.js', array( 'lazysizes-object-fit-cover', 'lazysizes-config' ), '5.2.2', true );
-        }
-
-        // CSS Vars Polyfill.
-        if ( apply_filters( 'vpf_enqueue_plugin_css_vars_polyfill', true ) ) {
-            $polyfill_name    = 'ie11-custom-properties';
-            $polyfill_version = '4.1.0';
-            $polyfill_url     = visual_portfolio()->plugin_url . 'assets/vendor/ie11-custom-properties/ie11CustomProperties.js?ver=' . $polyfill_version;
-
-            // Already added in 3rd-party code.
-            if ( wp_script_is( $polyfill_name ) || wp_script_is( $polyfill_name, 'registered' ) ) {
-                return;
-            }
-
-            wp_register_script( $polyfill_name, '', array(), $polyfill_version, true );
-            wp_add_inline_script(
-                $polyfill_name,
-                '!function( d ) {
-                    // For IE11 only.
-                    if( window.MSInputMethodContext && document.documentMode ) {
-                        var s = d.createElement( \'script\' );
-                        s.src = \'' . esc_url( $polyfill_url ) . '\';
-                        d.head.appendChild( s );
-                    }
-                }(document)'
-            );
-
-            $vp_deps[] = $polyfill_name;
+            wp_register_script( 'lazysizes-swiper-duplicates-load', visual_portfolio()->plugin_url . 'assets/js/lazysizes-swiper-duplicates-load.min.js', array(), '2.22.0', true );
+            wp_register_script( 'lazysizes', visual_portfolio()->plugin_url . 'assets/vendor/lazysizes/lazysizes.min.js', array( 'lazysizes-config', 'lazysizes-object-fit-cover', 'lazysizes-swiper-duplicates-load' ), '5.2.2', true );
         }
 
         // Visual Portfolio CSS.
         $vp_styles = array(
             'visual-portfolio'                  => array( 'assets/css/main.min.css', $vp_style_deps ),
-            'visual-portfolio-noscript'         => array( 'assets/css/noscript.min.css', array( 'visual-portfolio' ) ),
             'visual-portfolio-elementor'        => array( 'assets/css/elementor.min.css', array( 'visual-portfolio' ) ),
             'visual-portfolio-lazyload'         => array( 'assets/css/lazyload.min.css', array() ),
             'visual-portfolio-custom-scrollbar' => array( 'assets/css/custom-scrollbar.min.css', array( 'simplebar' ) ),
@@ -444,7 +430,7 @@ class Visual_Portfolio_Assets {
         );
 
         foreach ( $vp_styles as $name => $data ) {
-            wp_register_style( $name, visual_portfolio()->plugin_url . $data[0], $data[1], '2.15.6' );
+            wp_register_style( $name, visual_portfolio()->plugin_url . $data[0], $data[1], '2.22.0' );
             wp_style_add_data( $name, 'rtl', 'replace' );
             wp_style_add_data( $name, 'suffix', '.min' );
         }
@@ -553,6 +539,12 @@ class Visual_Portfolio_Assets {
                     'jquery',
                 ),
             ),
+            'visual-portfolio-pagination-infinite' => array(
+                'assets/js/pagination-infinite.min.js',
+                array(
+                    'jquery',
+                ),
+            ),
             'visual-portfolio-pagination-minimal-paged' => array(
                 'assets/js/pagination-minimal-paged.min.js',
                 array(
@@ -562,7 +554,7 @@ class Visual_Portfolio_Assets {
         );
 
         foreach ( $vp_scripts as $name => $data ) {
-            wp_register_script( $name, visual_portfolio()->plugin_url . $data[0], $data[1], '2.15.6', true );
+            wp_register_script( $name, visual_portfolio()->plugin_url . $data[0], $data[1], '2.22.0', true );
         }
 
         do_action( 'vpf_after_assets_register' );
@@ -681,17 +673,31 @@ class Visual_Portfolio_Assets {
     }
 
     /**
-     * Add noscript tag to styles.
-     *
-     * @param  string $tag    The tag we want to wrap around.
-     * @param  string $handle The handle of the tag.
-     * @return string         The wrapped around tag.
+     * Add noscript styles.
+     * Previously we used the `style_loader_tag` filter to add noscript to enqueued CSS,
+     * but it is not working properly with optimizations plugins.
      */
-    public function style_loader_tag_noscript( $tag, $handle ) {
-        if ( 'visual-portfolio-noscript' === $handle ) {
-            $tag = '<noscript>' . $tag . '</noscript>';
+    public function add_noscript_styles() {
+        $styles      = '';
+        $styles_path = visual_portfolio()->plugin_path . '/assets/css/noscript.min.css';
+
+        if ( file_exists( $styles_path ) ) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+            $styles = file_get_contents( $styles_path );
+            $styles = str_replace( '&gt;', '>', $styles );
         }
-        return $tag;
+
+        if ( ! $styles ) {
+            return;
+        }
+
+        ?>
+        <noscript>
+            <style type="text/css">
+                <?php echo wp_kses( $styles, array( '\'', '\"' ) ); ?>
+            </style>
+        </noscript>
+        <?php
     }
 
     /**

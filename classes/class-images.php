@@ -35,12 +35,27 @@ class Visual_Portfolio_Images {
     public static $allow_wp_lazyload = false;
 
     /**
+     * The list of exclusions from the plugin settings.
+     *
+     * @var array
+     */
+    public static $lazyload_user_exclusions = array();
+
+    /**
      * Visual_Portfolio_Images constructor.
      */
     public static function construct() {
         add_action( 'wp', 'Visual_Portfolio_Images::init_lazyload' );
         add_action( 'after_setup_theme', 'Visual_Portfolio_Images::add_image_sizes' );
         add_filter( 'image_size_names_choose', 'Visual_Portfolio_Images::image_size_names_choose' );
+
+        /**
+         * Allow `data:` inside image src attribute.
+         * Don't place this hook inside the `wp` hook.
+         *
+         * @link https://wordpress.org/support/topic/lazy-load-404-error-with-image-like-png/#post-16439422
+         */
+        add_filter( 'kses_allowed_protocols', 'Visual_Portfolio_Images::kses_allowed_protocols', 15 );
     }
 
     /**
@@ -85,6 +100,31 @@ class Visual_Portfolio_Images {
     }
 
     /**
+     * Get blocked attributes to prevent our images lazy loading.
+     */
+    public static function get_image_blocked_attributes() {
+        $blocked_attributes = array(
+            'data-skip-lazy',
+            'data-no-lazy',
+            'data-src',
+            'data-srcset',
+            'data-lazy-original',
+            'data-lazy-src',
+            'data-lazysrc',
+            'data-lazyload',
+            'data-bgposition',
+            'data-envira-src',
+            'fullurl',
+            'lazy-slider-img',
+        );
+
+        /**
+         * Allow plugins and themes to tell lazy images to skip an image with a given attribute.
+         */
+        return apply_filters( 'vpf_lazyload_images_blocked_attributes', $blocked_attributes );
+    }
+
+    /**
      * Init Lazyload
      */
     public static function init_lazyload() {
@@ -112,6 +152,13 @@ class Visual_Portfolio_Images {
             return;
         }
 
+        $lazyload_exclusions = Visual_Portfolio_Settings::get_option( 'lazy_loading_excludes', 'vp_images' );
+        if ( $lazyload_exclusions ) {
+            self::$lazyload_user_exclusions = explode( "\n", $lazyload_exclusions );
+
+            add_filter( 'vpf_lazyload_skip_image_with_attributes', 'Visual_Portfolio_Images::add_lazyload_exclusions', 10, 2 );
+        }
+
         if ( self::$allow_wp_lazyload ) {
             add_filter( 'the_content', 'Visual_Portfolio_Images::add_image_placeholders', 9999 );
             add_filter( 'post_thumbnail_html', 'Visual_Portfolio_Images::add_image_placeholders', 9999 );
@@ -120,16 +167,8 @@ class Visual_Portfolio_Images {
             add_filter( 'get_image_tag', 'Visual_Portfolio_Images::add_image_placeholders', 9999 );
         }
 
-        add_filter( 'wp_get_attachment_image_attributes', 'Visual_Portfolio_Images::process_image_attributes', 9999 );
-
         add_action( 'wp_kses_allowed_html', 'Visual_Portfolio_Images::allow_lazy_attributes' );
-        add_filter( 'vpf_image_item_args', 'Visual_Portfolio_Images::vp_kses_allow_lazy_attributes', 15 );
-        add_filter( 'vpf_post_item_args', 'Visual_Portfolio_Images::vp_kses_allow_lazy_attributes', 15 );
-        add_filter( 'kses_allowed_protocols', 'Visual_Portfolio_Images::kses_allowed_protocols', 15 );
         add_action( 'wp_head', 'Visual_Portfolio_Images::add_nojs_fallback' );
-
-        // ignore Jetpack lazy.
-        add_filter( 'jetpack_lazy_images_skip_image_with_attributes', 'Visual_Portfolio_Images::jetpack_lazy_images_skip_image_with_attributes', 15, 2 );
     }
 
     /**
@@ -183,30 +222,6 @@ class Visual_Portfolio_Images {
     }
 
     /**
-     * Allow attributes of Lazy Load for wp_kses used in vp images.
-     *
-     * @param array $args vp item args.
-     *
-     * @return array
-     */
-    public static function vp_kses_allow_lazy_attributes( $args ) {
-        $args['image_allowed_html']['noscript'] = array();
-
-        $args['image_allowed_html']['img'] = array_merge(
-            $args['image_allowed_html']['img'],
-            array(
-                'loading'      => array(),
-                'data-src'     => array(),
-                'data-sizes'   => array(),
-                'data-srcset'  => array(),
-                'data-no-lazy' => array(),
-            )
-        );
-
-        return $args;
-    }
-
-    /**
      * Fix img src attribute correction in wp_kses.
      *
      * @param array $protocols protocols array.
@@ -250,6 +265,7 @@ class Visual_Portfolio_Images {
                 'lazyload',
                 'lazy-load',
                 'skip-lazy',
+                'no-lazy',
                 'gazette-featured-content-thumbnail',
             );
 
@@ -258,46 +274,42 @@ class Visual_Portfolio_Images {
              */
             $blocked_classes = apply_filters( 'vpf_lazyload_images_blocked_classes', $blocked_classes );
 
-            if ( ! is_array( $blocked_classes ) || empty( $blocked_classes ) ) {
-                return false;
-            }
-
-            foreach ( $blocked_classes as $class ) {
-                if ( false !== strpos( $attributes['class'], $class ) ) {
-                    return true;
+            if ( is_array( $blocked_classes ) && ! empty( $blocked_classes ) ) {
+                foreach ( $blocked_classes as $class ) {
+                    if ( false !== strpos( $attributes['class'], $class ) ) {
+                        return true;
+                    }
                 }
             }
         }
 
-        $blocked_attributes = array(
-            'data-skip-lazy',
-            'data-no-lazy',
-            'data-src',
-            'data-srcset',
-            'data-lazy-original',
-            'data-lazy-src',
-            'data-lazyload',
-        );
+        // Check for blocked src.
+        if ( ! empty( $attributes['src'] ) ) {
+            $blocked_src = array(
+                '/wpcf7_captcha/',
+                'timthumb.php?src',
+            );
 
-        /**
-         * Allow plugins and themes to tell lazy images to skip an image with a given attribute.
-         */
-        $blocked_attributes = apply_filters( 'vpf_lazyload_images_blocked_attributes', $blocked_attributes );
+            /**
+             * Allow plugins and themes to tell lazy images to skip an image with a given class.
+             */
+            $blocked_src = apply_filters( 'vpf_lazyload_images_blocked_src', $blocked_src );
+
+            if ( is_array( $blocked_src ) && ! empty( $blocked_src ) ) {
+                foreach ( $blocked_src as $src ) {
+                    if ( false !== strpos( $attributes['src'], $src ) ) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        $blocked_attributes = self::get_image_blocked_attributes();
 
         foreach ( $blocked_attributes as $attr ) {
             if ( isset( $attributes[ $attr ] ) ) {
                 return true;
             }
-        }
-
-        // Skip lazy load from VPF images if option disabled.
-        if ( ! self::$allow_vp_lazyload && self::$image_processing ) {
-            return true;
-        }
-
-        // Skip lazy load from WordPress images if option disabled.
-        if ( ! self::$allow_wp_lazyload && ! self::$image_processing ) {
-            return true;
         }
 
         /**
@@ -311,6 +323,33 @@ class Visual_Portfolio_Images {
     }
 
     /**
+     * Skip lazy loading using exclusion settings.
+     *
+     * @param boolean $return - default return value.
+     * @param array   $attributes - image attributes.
+     *
+     * @return boolean
+     */
+    public static function add_lazyload_exclusions( $return, $attributes ) {
+        if ( ! empty( self::$lazyload_user_exclusions ) && ! empty( $attributes ) ) {
+            $full_attributes_string = '';
+
+            foreach ( $attributes as $k => $attr ) {
+                $full_attributes_string .= ' ' . $k . '="' . $attr . '"';
+            }
+
+            foreach ( self::$lazyload_user_exclusions as $exclusion ) {
+                if ( $exclusion && false !== strpos( $full_attributes_string, $exclusion ) ) {
+                    // `true` means - exclude this image from lazy loading.
+                    return true;
+                }
+            }
+        }
+
+        return $return;
+    }
+
+    /**
      * Processes images in content by acting as the preg_replace_callback.
      *
      * @param array $matches Matches.
@@ -321,21 +360,32 @@ class Visual_Portfolio_Images {
         $old_attributes_str       = $matches[2];
         $old_attributes_kses_hair = wp_kses_hair( $old_attributes_str, wp_allowed_protocols() );
 
+        $fallback = $matches[0];
+
         if ( empty( $old_attributes_kses_hair['src'] ) ) {
-            return $matches[0];
+            return $fallback;
         }
 
         $old_attributes = self::flatten_kses_hair_data( $old_attributes_kses_hair );
 
-        // If we didn't add lazy attributes, just return the original image source.
+        // Return original image if image is already lazy loaded.
         if ( ! empty( $old_attributes['class'] ) && false !== strpos( $old_attributes['class'], 'vp-lazyload' ) ) {
-            return $matches[0];
+            return $fallback;
         }
 
-        $new_attributes     = self::process_image_attributes( $old_attributes );
+        $new_attributes = self::process_image_attributes( $old_attributes );
+
+        // Return original image if new attributes does not contains the lazyload class.
+        if ( empty( $new_attributes['class'] ) || false === strpos( $new_attributes['class'], 'vp-lazyload' ) ) {
+            return $fallback;
+        }
+
+        // Skip 3rd-party lazy loading from noscript img tag.
+        $fallback = str_replace( ' src="', ' data-skip-lazy src="', $fallback );
+
         $new_attributes_str = self::build_attributes_string( $new_attributes );
 
-        return sprintf( '<noscript>%1$s</noscript><img %2$s>', $matches[0], $new_attributes_str );
+        return sprintf( '<noscript>%1$s</noscript><img %2$s>', $fallback, $new_attributes_str );
     }
 
     /**
@@ -347,6 +397,16 @@ class Visual_Portfolio_Images {
      * @return array The updated image attributes array with lazy load attributes.
      */
     public static function process_image_attributes( $attributes ) {
+        // Skip lazy load from VPF images if option disabled.
+        if ( ! self::$allow_vp_lazyload && self::$image_processing ) {
+            return $attributes;
+        }
+
+        // Skip lazy load from WordPress images if option disabled.
+        if ( ! self::$allow_wp_lazyload && ! self::$image_processing ) {
+            return $attributes;
+        }
+
         if ( empty( $attributes['src'] ) ) {
             return $attributes;
         }
@@ -401,7 +461,8 @@ class Visual_Portfolio_Images {
         $attributes['loading'] = 'eager';
 
         // Add custom classname.
-        $attributes['class'] = sprintf( '%s vp-lazyload', empty( $attributes['class'] ) ? '' : $attributes['class'] );
+        $attributes['class']  = empty( $attributes['class'] ) ? '' : ( $attributes['class'] . ' ' );
+        $attributes['class'] .= 'vp-lazyload';
 
         /**
          * Allow plugins and themes to override the attributes on the image before the content is updated.
@@ -452,6 +513,11 @@ class Visual_Portfolio_Images {
             $image = wp_get_attachment_image( $attachment_id, $size, $icon, $attr );
         }
 
+        // Maybe prepare lazy load output.
+        if ( self::$allow_vp_lazyload ) {
+            $image = self::add_image_placeholders( $image );
+        }
+
         self::$image_processing = false;
 
         return $image;
@@ -472,7 +538,7 @@ class Visual_Portfolio_Images {
 
         // We need to use base64 to prevent rare cases when users use plugins
         // that replaces http to https in xmlns attribute.
-        // phpcs:ignore
+        // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
         $placeholder = base64_encode( '<svg width="' . $width . '" height="' . $height . '" viewBox="0 0 ' . $width . ' ' . $height . '" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>' );
 
         $escape_search  = array( '<', '>', '#', '"' );
@@ -508,7 +574,7 @@ class Visual_Portfolio_Images {
      *
      * @return string
      */
-    private static function build_attributes_string( $attributes ) {
+    public static function build_attributes_string( $attributes ) {
         $string = array();
 
         foreach ( $attributes as $name => $value ) {
@@ -542,7 +608,7 @@ class Visual_Portfolio_Images {
             $src    = preg_replace( '~-[0-9]+x[0-9]+(?=\..{2,6})~', '', $attributes['src'] );
             $img_id = attachment_url_to_postid( $src );
 
-            // Sometimes, when the uploaded image larger than max-size, this images scaled and filename changed to `NAME-scaled.EXT`.
+            // Sometimes, when the uploaded image larger than max-size, this image scaled and filename changed to `NAME-scaled.EXT`.
             if ( ! $img_id ) {
                 $src    = preg_replace( '~-[0-9]+x[0-9]+(?=\..{2,6})~', '-scaled', $attributes['src'] );
                 $img_id = attachment_url_to_postid( $src );
@@ -570,18 +636,6 @@ class Visual_Portfolio_Images {
             );
         </script>
         <?php
-    }
-
-    /**
-     * Skip Jetpack lazy loading.
-     *
-     * @param boolean $return     skip lazy Jetpack.
-     * @param array   $attributes image attributes.
-     *
-     * @return boolean
-     */
-    public static function jetpack_lazy_images_skip_image_with_attributes( $return, $attributes ) {
-        return isset( $attributes['data-src'] );
     }
 }
 Visual_Portfolio_Images::construct();

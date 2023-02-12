@@ -35,13 +35,13 @@ class Visual_Portfolio_Welcome_Screen {
         delete_transient( '_visual_portfolio_welcome_screen_activation_redirect' );
 
         // Bail if activating from network, or bulk.
-        // phpcs:ignore
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         if ( is_network_admin() || isset( $_GET['activate-multi'] ) ) {
             return;
         }
 
         // Redirect to welcome page.
-        wp_safe_redirect( add_query_arg( array( 'page' => 'visual-portfolio-welcome' ), admin_url( 'edit.php?post_type=portfolio' ) ) );
+        wp_safe_redirect( add_query_arg( array( 'page' => 'visual-portfolio-welcome' ), admin_url( Visual_Portfolio_Custom_Post_Type::get_menu_slug() ) ) );
     }
 
     /**
@@ -49,7 +49,7 @@ class Visual_Portfolio_Welcome_Screen {
      */
     public function welcome_screen_page() {
         add_submenu_page(
-            'edit.php?post_type=portfolio',
+            Visual_Portfolio_Custom_Post_Type::get_menu_slug(),
             esc_html__( 'Visual Portfolio Welcome Screen', 'visual-portfolio' ),
             esc_html__( 'Visual Portfolio Welcome Screen', 'visual-portfolio' ),
             'manage_options',
@@ -62,7 +62,7 @@ class Visual_Portfolio_Welcome_Screen {
      * Remove welcome screen page from admin menu.
      */
     public function welcome_screen_remove_page() {
-        remove_submenu_page( 'edit.php?post_type=portfolio', 'visual-portfolio-welcome' );
+        remove_submenu_page( Visual_Portfolio_Custom_Post_Type::get_menu_slug(), 'visual-portfolio-welcome' );
     }
 
     /**
@@ -72,7 +72,34 @@ class Visual_Portfolio_Welcome_Screen {
         if ( function_exists( 'print_emoji_detection_script' ) ) {
             print_emoji_detection_script();
         }
-
+        $go_pro_links = array(
+            'head'          => Visual_Portfolio_Admin::get_plugin_site_url(
+                array(
+                    'utm_medium'   => 'welcome_page',
+                    'utm_campaign' => 'go_pro_head',
+                )
+            ),
+            'more_features' => Visual_Portfolio_Admin::get_plugin_site_url(
+                array(
+                    'sub_path'     => '',
+                    'utm_medium'   => 'welcome_page',
+                    'utm_campaign' => 'more_features',
+                )
+            ),
+            'docs'          => Visual_Portfolio_Admin::get_plugin_site_url(
+                array(
+                    'sub_path'     => 'docs/getting-started',
+                    'utm_medium'   => 'welcome_page',
+                    'utm_campaign' => 'docs',
+                )
+            ),
+            'foot'          => Visual_Portfolio_Admin::get_plugin_site_url(
+                array(
+                    'utm_medium'   => 'settings_page',
+                    'utm_campaign' => 'go_pro_foot',
+                )
+            ),
+        );
         ?>
         <div class="vpf-welcome-screen">
             <div class="vpf-welcome-head">
@@ -88,7 +115,7 @@ class Visual_Portfolio_Welcome_Screen {
                     <div>
                         <?php
                         // translators: %s - pro link.
-                        echo sprintf( esc_html__( 'Want to get more power with Pro? Visit %s', 'visual-portfolio' ), '<a target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/pro/?utm_source=plugin&utm_medium=welcome_page&utm_campaign=go_pro_head&utm_content=2.15.6">visualportfolio.co/pro</a>' );
+                        echo sprintf( esc_html__( 'Want to get more power with Pro? Visit %s', 'visual-portfolio' ), '<a target="_blank" rel="noopener noreferrer" href="' . esc_url( $go_pro_links['head'] ) . '">visualportfolio.co/pricing</a>' );
                         ?>
                     </div>
                 </div>
@@ -146,8 +173,8 @@ class Visual_Portfolio_Welcome_Screen {
                 <hr>
 
                 <div class="vpf-welcome-content-buttons">
-                    <a target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/?utm_source=plugin&utm_medium=welcome_page&utm_campaign=more_features&utm_content=2.15.6"><?php echo esc_html__( 'More Features', 'visual-portfolio' ); ?></a>
-                    <a target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/documentation/getting-started/?utm_source=plugin&utm_medium=welcome_page&utm_campaign=docs&utm_content=2.15.6"><?php echo esc_html__( 'Documentation', 'visual-portfolio' ); ?></a>
+                    <a target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( $go_pro_links['more_features'] ); ?>"><?php echo esc_html__( 'More Features', 'visual-portfolio' ); ?></a>
+                    <a target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( $go_pro_links['docs'] ); ?>"><?php echo esc_html__( 'Documentation', 'visual-portfolio' ); ?></a>
                 </div>
             </div>
 
@@ -169,7 +196,7 @@ class Visual_Portfolio_Welcome_Screen {
                     <li><?php echo esc_html__( 'White Label', 'visual-portfolio' ); ?></li>
                     <li><?php echo esc_html__( 'And much more...', 'visual-portfolio' ); ?></li>
                 </ul>
-                <a target="_blank" rel="noopener noreferrer" href="https://visualportfolio.co/pro/?utm_source=plugin&utm_medium=welcome_page&utm_campaign=go_pro_foot&utm_content=2.15.6"><?php echo esc_html__( 'Upgrade to PRO Now', 'visual-portfolio' ); ?></a>
+                <a target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( $go_pro_links['foot'] ); ?>"><?php echo esc_html__( 'Upgrade to PRO Now', 'visual-portfolio' ); ?></a>
             </div>
         </div>
         <?php

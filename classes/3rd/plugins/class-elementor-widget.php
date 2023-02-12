@@ -33,9 +33,9 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
 
         if ( $this->is_preview_mode() ) {
             wp_register_script( 'iframe-resizer', visual_portfolio()->plugin_url . 'assets/vendor/iframe-resizer/js/iframeResizer.min.js', '', '4.2.11', true );
-            wp_register_script( 'visual-portfolio-elementor', visual_portfolio()->plugin_url . 'assets/admin/js/elementor.min.js', array( 'elementor-frontend', 'iframe-resizer', 'jquery' ), '2.15.6', true );
+            wp_register_script( 'visual-portfolio-elementor', visual_portfolio()->plugin_url . 'assets/admin/js/elementor.min.js', array( 'elementor-frontend', 'iframe-resizer', 'jquery' ), '2.22.0', true );
 
-            wp_register_style( 'visual-portfolio-elementor', visual_portfolio()->plugin_url . 'assets/admin/css/elementor.min.css', array(), '2.15.6' );
+            wp_register_style( 'visual-portfolio-elementor', visual_portfolio()->plugin_url . 'assets/admin/css/elementor.min.css', array(), '2.22.0' );
             wp_style_add_data( 'visual-portfolio-elementor', 'rtl', 'replace' );
             wp_style_add_data( 'visual-portfolio-elementor', 'suffix', '.min' );
         }
@@ -109,6 +109,28 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
     }
 
     /**
+     * We should add the prefix to all options, because Select2 conflicts with the Safari for some reason.
+     *
+     * @param String $option - option value.
+     *
+     * @return String
+     */
+    public function set_option_prefix( $option ) {
+        return 'post-id-' . $option;
+    }
+
+    /**
+     * Remove prefix from the option.
+     *
+     * @param String $option - prefixed option value.
+     *
+     * @return String
+     */
+    public function unset_option_prefix( $option ) {
+        return str_replace( 'post-id-', '', $option );
+    }
+
+    /**
      * Get style dependencies.
      *
      * @return array Widget style dependencies.
@@ -123,9 +145,10 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
 
     /**
      * Adds different input fields to allow the user to change and customize the widget settings.
+     *
+     * @return void
      */
-    // phpcs:ignore
-    protected function _register_controls() {
+    protected function register_controls() {
         // get all visual-portfolio post types.
         // Don't use WP_Query on the admin side https://core.trac.wordpress.org/ticket/18408 .
         $vp_query = get_posts(
@@ -138,9 +161,11 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
             )
         );
 
-        $options = array();
+        $options = array(
+            '' => esc_html__( '-- Select Layout --', 'visual-portfolio' ),
+        );
         foreach ( $vp_query as $post ) {
-            $options[ $post->ID ] = '#' . $post->ID . ' - ' . $post->post_title;
+            $options[ $this->set_option_prefix( $post->ID ) ] = '#' . $post->ID . ' - ' . $post->post_title;
         }
 
         $this->start_controls_section(
@@ -154,7 +179,7 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
         $this->add_control(
             'saved_id',
             array(
-                'label'   => esc_html__( 'Select Layout', 'visual-portfolio' ),
+                'label'   => esc_html__( 'Saved Layout', 'visual-portfolio' ),
                 'type'    => \Elementor\Controls_Manager::SELECT2,
                 'options' => $options,
                 'dynamic' => array(
@@ -172,10 +197,10 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
     protected function render() {
         $settings = array_merge(
             array(
-                'saved_id' => false,
+                'saved_id' => '',
                 'class'    => '',
             ),
-            $this->get_settings()
+            $this->get_settings_for_display()
         );
 
         // No saved layout selected.
@@ -188,7 +213,7 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
                 'wrapper',
                 array(
                     'class'   => 'visual-portfolio-elementor-preview',
-                    'data-id' => $settings['saved_id'],
+                    'data-id' => $this->unset_option_prefix( $settings['saved_id'] ),
                 )
             );
         }
@@ -196,14 +221,14 @@ class Visual_Portfolio_3rd_Elementor_Widget extends \Elementor\Widget_Base {
         ?>
         <div
             <?php
-                // phpcs:ignore
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                 echo $this->get_render_attribute_string( 'wrapper' );
             ?>
         >
             <?php if ( $this->is_preview_mode() ) : ?>
                 <iframe allowtransparency="true"></iframe>
             <?php else : ?>
-                <?php echo do_shortcode( '[visual_portfolio id="' . esc_attr( $settings['saved_id'] ) . '"]' ); ?>
+                <?php echo do_shortcode( '[visual_portfolio id="' . esc_attr( $this->unset_option_prefix( $settings['saved_id'] ) ) . '"]' ); ?>
             <?php endif; ?>
         </div>
         <?php

@@ -18,7 +18,7 @@ class Visual_Portfolio_Migrations {
      *
      * @var string
      */
-    protected $version = '2.15.6';
+    protected $version = '2.22.0';
 
     /**
      * Initial version.

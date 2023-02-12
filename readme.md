@@ -1,11 +1,12 @@
-# Visual Portfolio, Photo Gallery & Posts Grid #
+# Visual Portfolio, Photo Gallery & Post Grid #
 
 * Contributors: nko
 * Tags: portfolio, gallery, photo gallery, image gallery, wordpress gallery plugin
+* Donate link: https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=donate
 * Requires at least: 5.8
-* Tested up to: 5.9
+* Tested up to: 6.1
 * Requires PHP: 7.2
-* Stable tag: 2.15.6
+* Stable tag: 2.22.0
 * License: GPLv2 or later
 * License URI: <http://www.gnu.org/licenses/gpl-2.0.html>
 
@@ -16,11 +17,11 @@ Modern photo gallery and portfolio plugin with advanced layouts editor. Clean ga
 **Gallery & Portfolio Plugin For WordPress**
 ★★★★★<br>
 
-**Portfolio websites are the most popular nowadays.** We created [**Visual Portfolio, Photo Gallery & Posts Grid WordPress plugin**](https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=head), to help every creative, agency, and photographers get access to the powerful tools they need to showcase their beautiful works and attract more love from their potential and existing customers.
+**Portfolio websites are the most popular nowadays.** We created [**Visual Portfolio, Photo Gallery & Post Grid WordPress plugin**](https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=head), to help every creative, agency, and photographers get access to the powerful tools they need to showcase their beautiful works and attract more love from their potential and existing customers.
 
 [youtube https://youtu.be/354pybu91aQ]
 
-[See Live Demo](https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=head) | [Documentation](https://visualportfolio.co/documentation/getting-started/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=head) | [GitHub](https://github.com/nk-crew/visual-portfolio)
+[See Live Demo](https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=head) | [Documentation](https://visualportfolio.co/docs/getting-started/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=head) | [GitHub](https://github.com/nk-crew/visual-portfolio)
 
 Create beautiful, clean, and powerful photo galleries and portfolio layouts using the Visual Portfolio gallery plugin. It is easy for simple photo galleries, but powerful enough for professionals. Whether you're a photographer, agency, or anything in between, **Visual Portfolio will boost your online presence**.
 
@@ -66,9 +67,11 @@ The gallery block with live preview includes a lot of design settings that are p
 
 ### 📁 Portfolio Post Type ###
 
-Custom post type `portfolio` will ensure all your portfolios to keep in a single post type. In this way, you can distinguish your portfolios from other post types. Taxonomies are used to categorize your portfolio types, it will help you to group and sort your portfolios. Moreover, you can use these portfolios as a source for your showcase gallery using Visual Portfolio block.
+Optional custom post type `portfolio` will ensure all your portfolios to keep in a single post type. In this way, you can distinguish your portfolios from other post types. Taxonomies are used to categorize your portfolio types, it will help you to group and sort your portfolios. Moreover, you can use these portfolios as a source for your showcase gallery using Visual Portfolio block.
 
-Customize and rename Portfolio archive templates using visual gallery and page builder [https://visualportfolio.co/documentation/portfolio-archive/](https://visualportfolio.co/documentation/portfolio-archive/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=archive)
+Customize and rename Portfolio archive templates using visual gallery and page builder [https://visualportfolio.co/docs/portfolio-archive/](https://visualportfolio.co/docs/portfolio-archive/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=archive)
+
+In case you want to use Visual Portfolio plugin for photo gallery only you can disable custom post type registration.
 
 ### 💎 Posts Query Builder ###
 
@@ -123,9 +126,11 @@ Supported Audio Vendors:
 
 Visual Portfolio plugin is built keeping SEO and performance in mind by defining proper structure and tags. Furthermore, due to optimization, it is lightweight and fast when it comes to page load.
 
+In addition our plugin add images in the sitemap for `All In One SEO`, `Rank Math`, and `Yoast SEO` plugins
+
 ### 🏳️ Multilingual ###
 
-Visual Portfolio adds a new layer of compatibility for [WPML](https://wpml.org/). All blocks are compatible with it and ready for translation. [https://visualportfolio.co/documentation/multilingual/](https://visualportfolio.co/documentation/multilingual/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=wpml)
+Visual Portfolio adds a new layer of compatibility for [WPML](https://wpml.org/). All blocks are compatible with it and ready for translation. [https://visualportfolio.co/docs/multilingual/](https://visualportfolio.co/docs/multilingual/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=wpml)
 
 ### 🛠 Built For Developers ###
 
@@ -133,11 +138,11 @@ Visual Portfolio gives you a wide range of filters and actions to customize ever
 
 ### 🔥 Visual Portfolio Pro ###
 
-> The Visual Portfolio plugin is also available in a professional version which includes more features and enhanced performance! [**Learn more about Visual Portfolio Pro**](https://visualportfolio.co/pro/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=pro)
+> The Visual Portfolio plugin is also available in a professional version which includes more features and enhanced performance! [**Learn more about Visual Portfolio Pro**](https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=pro)
 >
 > In order to maintain the free version of the plugin on an ongoing basis, and to provide quick and effective support for free, we offer a Pro version of the plugin. The Pro version allows you to:
 
-* **Social Integrations**
+* **Social Feeds**
 Automatically fetch posts from your social networks to display in gallery on your site.
 
   * [Instagram](https://visualportfolio.co/social-instagram/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=pro_social_feeds)
@@ -164,12 +169,15 @@ Automatically fetch posts from your social networks to display in gallery on you
   * **Password Form** - add a password to gallery blocks and send it to your clients
   * **Age Gate** - Protect visitors from viewing adult content
 
-* [**Photos Proofing**](https://visualportfolio.co/documentation/proofing/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=pro_proofing)
+* [**Photos Proofing**](https://visualportfolio.co/docs/proofing/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=pro_proofing)
 Communicate with your clients in a modern way:
 
   1. **Create Proofing Gallery** - Easily create a gallery with photos, as you did before. Change styling, layout, etc. if you want.
   2. **Send to a Client** - Send photos collection to your client for proofing. The client will be able to leave comments on individual photos and communicate with you.
   3. **Get Approval** - Once the client approves the selection, you will be able to see the selected photos and copy filenames for post-production.
+
+* **Advanced Click Actions**
+Manually configure how to open specific item types and filter clicking on title or on image.
 
 * **Responsive Breakpoints Settings**
 Manually control the screen sizes, which used by the automatic responsive function to adapt your gallery layouts.
@@ -183,7 +191,7 @@ Requests properly cached and links preloaded before you click.
 * **Advanced Query Settings**
 Filter by Author, Date Range, Ignore Sticky Posts, exclude posts without Featured Image, and much more...
 
-* **Popup Gallery for Posts and Pages**
+* **Quick View for Posts and Pages**
 Display posts and pages in popup iframe, not only image and video galleries. It's like works preview in Dribbble and Behance, but on your own site.
 
 * **Popup Gallery Deep Linking**
@@ -192,7 +200,7 @@ Makes URL automatically change when you open popup and you can easily link to a 
 * **White Label**
 Possibility to use your brand name and logo instead of our "Visual Portfolio".
 
-[**Find much more portfolio and gallery features of Visual Portfolio Pro today!**](https://visualportfolio.co/pro/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=pro)
+[**Find much more portfolio and gallery features of Visual Portfolio Pro today!**](https://visualportfolio.co/pricing/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=pro)
 
 ### 🌟 More Features ###
 
@@ -243,7 +251,7 @@ Visual Portfolio and Galleries are completely responsive and mobile ready – la
 Deeply customize the look of your gallery using custom CSS and CSS Variables.
 
 * **... And Much More**
-All available features you can find on the [plugin's site](https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=more_features) and [documentation](https://visualportfolio.co/documentation/getting-started/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=docs).
+All available features you can find on the [plugin's site](https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=more_features) and [documentation](https://visualportfolio.co/docs/getting-started/?utm_source=wordpress.org&utm_medium=readme&utm_campaign=docs).
 
 ## Screenshots ##
 
@@ -267,7 +275,7 @@ The manual installation method involves downloading our Visual Portfolio plugin 
 
 ### Does Visual Portfolio has documentation? ####
 
-Yes, our plugin has documentation to easily get started with galleries. Read it here - [Visual Portfolio Documentation](https://visualportfolio.co/documentation/getting-started/?utm_source=wordpress.org&utm_medium=faq&utm_campaign=docs)
+Yes, our plugin has documentation to easily get started with galleries. Read it here - [Visual Portfolio Documentation](https://visualportfolio.co/docs/getting-started/?utm_source=wordpress.org&utm_medium=faq&utm_campaign=docs)
 
 ### What themes does Visual Portfolio support? ####
 
@@ -302,7 +310,7 @@ Yes, you can add external links to your gallery items.
 
 ### Is Visual Portfolio developers friendly? ####
 
-Yes, we prepared a lot of filters and actions for developers, so you can easily extend default functionality for your need. [Read here more info for developers](https://visualportfolio.co/documentation/developers/?utm_source=wordpress.org&utm_medium=faq&utm_campaign=docs).
+Yes, we prepared a lot of filters and actions for developers, so you can easily extend default functionality for your need. [Read here more info for developers](https://visualportfolio.co/docs/developers/?utm_source=wordpress.org&utm_medium=faq&utm_campaign=docs).
 
 ### Is Visual Portfolio translation ready? ####
 
@@ -313,6 +321,163 @@ Yes, Visual Portfolio has full translation and localization support via the `vis
 For more information, feel free to visit [Visual Portfolio official website](https://visualportfolio.co/?utm_source=wordpress.org&utm_medium=faq&utm_campaign=docs).
 
 ## Changelog ##
+
+= 2.22.0 =
+
+* added support for Youtube Shorts in popup
+* added possibility to start AJAX loading when already in loading state (fixes the Search module conflict with concurrent requests)
+* added support for displaying Portfolio Categories and Portfolio Tags in the `post-terms` block
+* fixed filter, sort and pagination URLs to display absolute URLs
+* fixed creating notices over on over again if no items found after AJAX requests
+* fixed deprecated Elementor warnings
+* fixed saving permalink error in WordPress 6.1
+* fixed src `data:` escaping in lazy load images
+* fixed minimal pagination active item wrong circle size
+* fixed Fly overlay z-index when add Hover Image from Pro plugin
+* fixed block crash in the Widgets and Templates editor
+* fixed go pro link error when no Visual Portfolio admin menu exists
+* changed defaults for popup title and description sources
+* removed white background from Fancybox popup for better support vertical videos
+* removed `clipboard-polyfill` and use native `navigator.clipboard.writeText` instead
+* minor changes
+
+= 2.21.2 =
+
+* fixed JS error when open WordPress images in Lightbox
+* fixed JS error when changing gallery image data
+
+= 2.21.0 =
+
+* added templates for popup data in `/templates/popup/`, so developers can override it now in the theme templates
+* added auto height to filter/sort dropdown
+* added support for HTML tags in the popup title
+* added groups for controls for better UI
+* added more steps in the block Setup Wizard
+* added Wide alignment to newly added blocks by default
+* added a notice for large galleries to use Infinite pagination for better performance
+* added Items Per Page limit and Infinite pagination to the gallery when user adds more than 40 images in the Setup Wizard
+* added support for align option in Filter and Sort shortcodes
+* added `text_all` attribute to Filter shortcode
+* improved shortcodes UI in Saved Layouts
+* changed default Infinite pagination threshold from 250px to 400px
+* fixed wrong popup image displaying when custom URL used
+* fixed post featured image focal point save error
+* fixed Elementor widget in Safari can't select layout
+* fixed Jetpack lazy loading re-layout Masonry conflict
+* fixed displaying popup data in HTML when click action disabled
+* fixed duplicated portfolio page in Archive settings
+* fixed PHP warning when Editors open admin screen or when plugin first time active
+* fixed multiple select controls sanitize
+* fixed Go Pro link style conflict with 3rd-party URLs
+* minor changes and fixes
+
+= 2.20.3 =
+
+* fixed error when close popup gallery opened from the native gallery block
+* fixed focus current item in the native gallery block when closing popup gallery
+
+= 2.20.2 =
+
+* improved accessibility - focus gallery item in after closing popup
+* fixed images displaying in Carousel with Classic style on Apple devices
+* fixed Jetpack lazy loading when new items loaded in Visual Portfolio gallery using pagination or filters
+* fixed displaying Read More button in Classic style, when all other meta disabled
+
+= 2.20.1 =
+
+* fixed 3rd-party lazy loading scripts add lazy attributes to noscript img tags
+* fixed noscript styles loading when used optimization plugins
+* fixed conflict with Elementor lightbox when used optimization plugins
+* fixed undefined author field usage
+
+= 2.20.0 =
+
+* !important - this update contains a lot of code rewrites regarding the security improvements, and some parts may not work as expected. Please, let us know as soon as possible, if something stopped working after this update. We have tested it in all our sites, but some rare cases may still stop working.
+* added code for data sanitization in places, where we missed it
+* added nonces usage to prevent possible hacker attacks
+* added support for Swiper duplicates images lazy loading in 3rd-party carousels
+* added Author to the Popup Title and Description sources
+* improved lazy loading script
+  * prevent adding noscript when image does not have vp-lazyload class after processing (for example, when skipped from adding lazy loading)
+  * prevent processing earlier if setting is disabled - faster code execution
+  * restored missing noscript for lazy images inside Visual Portfolio galleries
+* fixed Settings tab URL if Portfolio Post Type disabled
+
+= 2.19.1 =
+
+* fixed Classic style image displaying bug in slider with dynamic height option
+* fixed Color Picker error in custom Item Styles
+* fixed Swiper slides displaying conflicts, which comes from some 3rd-party plugins
+* minor changes
+
+= 2.19.0 =
+
+* added stricter permission check for rest route `update_layout`
+* allow to call rest route `get_layouts` to all users, who can edit posts
+* added settings to exclude images from lazy loading by attribute <https://visualportfolio.co/docs/settings/images/>
+* improved Gallery images selection - you can now select images without holding Ctrl/Shift keys
+* improved Gallery control - added pagination to prevent overwhelming block settings
+* improved Gallery control - added additional info to selected image popup (such as source file URL, file size, etc...)
+* improved Visual Portfolio admin menu styles by adding dividers
+* updated Swiper to the latest version 8.3.2
+* fixed popup gallery open if default prevented already (fixed conflict with slider Free Scroll)
+* fixed Slider text selection when trying to drag in the gap
+* fixed Slider displaying images in a row before Swiper init
+* fixed wrong popup gallery items parsing when Slider layout used
+* fixed images little "blink" effect when swipe Slider to the left
+* fixed Saved Layouts editor block control 'NaN' value when select an empty value
+* fixed Saved Layouts API reset meta data if you don't provided all available attributes in your request
+* minor changes
+
+= 2.18.0 =
+
+* added possibility to change items count on Portfolio archive page in the plugin settings
+* added portfolio archive page classes to the `<body>` tag
+* improved Gallery sortable component in block settings
+* improved Gallery component image popup in block settings to display Title and Description loaded dynamically from the Source settings
+* changed Gallery component `Add Images` button to `Edit Gallery` button. You are not allowed to insert duplicate photos in a single gallery
+* prevent closing multiple posts block option dropdown when selected value. Easier to select multiple posts from dropdown
+* fixed security vulnerability - rest call wrong permission check
+* fixed Taxonomy selector error with empty taxonomy
+* fixed displaying posts when empty Taxonomy selected in the query options
+* fixed some JS errors and warnings in the Gutenberg editor
+* removed custom meta settings from non-viewable post types
+* removed `will-change` styles usage
+* minor changes
+
+= 2.17.1 =
+
+* added categories classes to items, when used Images content source
+* fixed PRO settings output bug
+* fixed a possible error, when $id is not provided in the `the_title` filter
+
+= 2.17.0 =
+
+* added possibility to prevent registering Portfolio post type. Helpful when you want to use our plugin for photo gallery only
+* added support for images in sitemap for `All In One SEO`, `Rank Math`, and `Yoast SEO` plugins
+* added correct title for Portfolio Archive Taxonomy pages: `Portfolio Category: %s` and `Portfolio Tag: %s`
+* added support for `image` post format even if the theme does not
+* fixed gallery filter category output on Portfolio Archive page
+* fixed wrong image size calculation in Justified gallery when naturalWidth return null or zero (mostly on iOs devices)
+* renamed `Popup Iframe` feature to `Quick View`
+
+= 2.16.0 =
+
+* tested with WordPress 6.0
+* added compatibility styles for Twenty Twenty Two theme
+* added support for additional popup URL parameters for Youtube and Vimeo. You can add options like autoplay and show controls. For supported parameters look at official embed documentation of Youtube <https://developers.google.com/youtube/player_parameters#Parameters> and Vimeo <https://vimeo.zendesk.com/hc/en-us/articles/360001494447-Player-parameters-overview>
+* added PHP filter `vpf_include_template_args`
+* improved enqueueing block assets and custom styles in FSE themes
+* fixed fallback for inline custom styles (some styles broke the code and cause an error)
+* fixed error with an archive portfolio page, when the server does not allow creating it and our code trying to create it again and again
+* fixed wrong CSS variable usage in sort dropdown
+* fixed Elementor lightbox conflict when load more items in Visual Portfolio galleries
+* fixed Elementor widget deprecation warning
+* fixed Elementor widget open settings when click on it in the editor
+* moved Elementor compatibility code to separate script, so when Elementor is not installed, this script is not loading
+* changed blocks to use API v2
+* dropped IE support
+* minor changes
 
 = 2.15.6 =
 
@@ -359,10 +524,10 @@ For more information, feel free to visit [Visual Portfolio official website](htt
 
 = 2.15.0 =
 
-* added support for Portfolio post type archives. Read more [https://visualportfolio.co/documentation/portfolio-archive/](https://visualportfolio.co/documentation/portfolio-archive/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
+* added support for Portfolio post type archives. Read more [https://visualportfolio.co/docs/portfolio-archive/](https://visualportfolio.co/docs/portfolio-archive/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
   * added customizable archive by using custom Page with Portfolio block inside
   * added support for Category and Tags archives
-  * added permalink settings to `Settings > Permalinks`. Read more [https://visualportfolio.co/documentation/settings/permalinks/](https://visualportfolio.co/documentation/settings/permalinks/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
+  * added permalink settings to `Settings > Permalinks`. Read more [https://visualportfolio.co/docs/settings/permalinks/](https://visualportfolio.co/docs/settings/permalinks/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
 * added compatibility for standard galleries in WordPress 5.9
 * fixed Saved Layouts editor title click in WordPress 5.9
 
@@ -402,7 +567,7 @@ For more information, feel free to visit [Visual Portfolio official website](htt
 
 = 2.13.0 =
 
-* added Photo Proofing support in Pro plugin [https://visualportfolio.co/documentation/proofing/](https://visualportfolio.co/documentation/proofing/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
+* added Photo Proofing support in Pro plugin [https://visualportfolio.co/docs/proofing/](https://visualportfolio.co/docs/proofing/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
 * improved image loading placeholder animation
 * changed aspect-ratio base64 placeholders to full-size in lazyloading images
 * hide the Items Per Page option when selected Current Query
@@ -530,7 +695,7 @@ For more information, feel free to visit [Visual Portfolio official website](htt
 
 = 2.9.0 =
 
-* improved plugin documentation [https://visualportfolio.co/documentation/getting-started/](https://visualportfolio.co/documentation/getting-started/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog). Added more pages with detailed descriptions
+* improved plugin documentation [https://visualportfolio.co/docs/getting-started/](https://visualportfolio.co/docs/getting-started/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog). Added more pages with detailed descriptions
 * added Breakpoints settings in Pro plugin to control responsive screen sizes, on which responsive features stack
 * added option to completely hide the block if no items found
 * updated WPBakery shortcode icon
@@ -568,7 +733,7 @@ For more information, feel free to visit [Visual Portfolio official website](htt
 * added Vertical Gap option
 * added icons to all categories toggles in editor
 * added Popup Gallery setting to disable "Click to Zoom"
-* added PHP filters to extend items: `vpf_each_item_tag_name` and `vpf_each_item_tag_attrs` [https://visualportfolio.co/documentation/developers/wordpress-filters/](https://visualportfolio.co/documentation/developers/wordpress-filters/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
+* added PHP filters to extend items: `vpf_each_item_tag_name` and `vpf_each_item_tag_attrs` [https://visualportfolio.co/docs/developers/wordpress-filters/](https://visualportfolio.co/docs/developers/wordpress-filters/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
 * changed preloader animation (SVG logo with spinner)
 * changed item icon when click action is not popup gallery (display image icon instead of zoom)
 * changed photo gallery and layout settings dropdowns to modals
@@ -655,7 +820,7 @@ For more information, feel free to visit [Visual Portfolio official website](htt
 
 = 2.3.0 =
 
-* added Pro version support [https://visualportfolio.co/pro/](https://visualportfolio.co/pro/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
+* added Pro version support [https://visualportfolio.co/pricing/](https://visualportfolio.co/pricing/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
 * added overlay support for Classic gallery style
 * added options to change meta color, links color and links hover color for all items styles
 * added options to show gallery items overlay on hover only, on default state only and always
@@ -730,7 +895,7 @@ For more information, feel free to visit [Visual Portfolio official website](htt
 Migration Notes:
 
 * If you extended portfolio options using PHP, you will need to remove `vp_` prefix from your custom options. Example - <https://github.com/nk-crew/visual-portfolio/blob/master/src/classes/class-admin.php#L854-L865>
-* If you overwrite templates and styles, you will need to change your styles to work with CSS variables (at least variables for overlay colors) - [https://visualportfolio.co/documentation/developers/css-variables/](https://visualportfolio.co/documentation/developers/css-variables/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
+* If you overwrite templates and styles, you will need to change your styles to work with CSS variables (at least variables for overlay colors) - [https://visualportfolio.co/docs/developers/css-variables/](https://visualportfolio.co/docs/developers/css-variables/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
 * If you overwrite templates with meta, you may see no icons displayed. Icons output changed and now it works like this - <https://github.com/nk-crew/visual-portfolio/blob/master/src/templates/items-list/items-style/fade/meta.php#L55-L68>
 
 Log:
@@ -828,7 +993,7 @@ Log:
 
 = 1.14.1 =
 
-* added jQuery events for PhotoSwipe and Fancybox [https://visualportfolio.co/documentation/developers/jquery-events/](https://visualportfolio.co/documentation/developers/jquery-events/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
+* added jQuery events for PhotoSwipe and Fancybox [https://visualportfolio.co/docs/developers/jquery-events/](https://visualportfolio.co/docs/developers/jquery-events/?utm_source=wordpress.org&utm_medium=changelog&utm_campaign=changelog)
 * fixed carousel responsive bug since new Swiper v5
 
 = 1.14.0 =

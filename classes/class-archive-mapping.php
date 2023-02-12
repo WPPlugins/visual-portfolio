@@ -23,6 +23,13 @@ class Visual_Portfolio_Archive_Mapping {
     private $archive_page = null;
 
     /**
+     * Posts per page.
+     *
+     * @var integer
+     */
+    private $posts_per_page = -1;
+
+    /**
      * Permalink settings.
      *
      * @var array
@@ -34,20 +41,6 @@ class Visual_Portfolio_Archive_Mapping {
      */
     public function __construct() {
         add_action( 'init', array( $this, 'init' ), 9 );
-        add_action( 'pre_post_update', array( $this, 'pre_page_update' ), 10, 2 );
-        add_action( 'deleted_post', array( $this, 'delete_archive_page' ), 10, 1 );
-        add_action( 'trashed_post', array( $this, 'delete_archive_page' ), 10, 1 );
-        add_action( 'update_option_vp_general', array( $this, 'flush_rewrite_rules_after_update' ), 10, 3 );
-        add_action( 'vpf_extend_query_args', array( $this, 'extend_query_args' ), 10, 2 );
-        add_filter( 'vpf_layout_element_options', array( $this, 'unset_pagination_archive_page' ), 10, 1 );
-
-        // Add a post display state for special Portfolio Archive page.
-        add_filter( 'display_post_states', array( $this, 'add_display_post_states' ), 10, 2 );
-
-        // Add Permalinks.
-        add_action( 'admin_init', array( $this, 'permalink_settings_init' ) );
-        add_action( 'admin_init', array( $this, 'permalink_settings_save' ), 12 );
-        add_filter( 'post_type_link', array( $this, 'portfolio_permalink_replacements' ), 1, 2 );
     }
 
     /**
@@ -56,17 +49,168 @@ class Visual_Portfolio_Archive_Mapping {
      * @see __construct
      */
     public function init() {
-        $this->archive_page = Settings::get_option( 'portfolio_archive_page', 'vp_general' );
-        $this->permalinks   = self::get_permalink_structure();
+        $this->archive_page   = Settings::get_option( 'portfolio_archive_page', 'vp_general' );
+        $this->posts_per_page = Settings::get_option( 'archive_page_items_per_page', 'vp_general' );
+        $this->permalinks     = self::get_permalink_structure();
 
-        if ( isset( $this->archive_page ) && ! empty( $this->archive_page ) ) {
+        if ( isset( $this->archive_page ) && ! empty( $this->archive_page ) && Visual_Portfolio_Custom_Post_Type::portfolio_post_type_is_registered() ) {
 
             $this->init_rewrite_rules();
 
+            if ( -1 === (int) $this->posts_per_page ) {
+                $this->posts_per_page = 9999;
+            }
+
             add_action( 'pre_get_posts', array( $this, 'maybe_override_archive' ) );
+            add_action( 'pre_post_update', array( $this, 'pre_page_update' ), 10, 2 );
+            add_action( 'deleted_post', array( $this, 'delete_archive_page' ), 10, 1 );
+            add_action( 'trashed_post', array( $this, 'delete_archive_page' ), 10, 1 );
+            add_action( 'update_option_vp_general', array( $this, 'flush_rewrite_rules_after_update' ), 10, 3 );
+            add_action( 'vpf_extend_query_args', array( $this, 'extend_query_args' ), 10, 2 );
+            add_filter( 'vpf_layout_element_options', array( $this, 'unset_pagination_archive_page' ), 10, 1 );
+
+            // Add a post display state for special Portfolio Archive page.
+            add_filter( 'display_post_states', array( $this, 'add_display_post_states' ), 10, 2 );
+
+            // Add Permalinks.
+            add_action( 'admin_init', array( $this, 'permalink_settings_init' ) );
+            add_action( 'admin_init', array( $this, 'permalink_settings_save' ), 12 );
+            add_filter( 'post_type_link', array( $this, 'portfolio_permalink_replacements' ), 1, 2 );
+            add_filter( 'vpf_extend_filter_items', array( $this, 'add_filter_items' ), 10, 2 );
+            add_filter( 'the_title', array( $this, 'set_archive_title' ), 10, 2 );
+            add_filter( 'body_class', array( $this, 'add_body_archive_classes' ), 10, 1 );
         }
 
         self::create_archive_page();
+    }
+
+    /**
+     * Filters the list of CSS body class names for the current archive.
+     *
+     * @param array $classes - An array of body class names.
+     * @return string
+     */
+    public function add_body_archive_classes( $classes ) {
+        if (
+            isset( $_REQUEST['vp_preview_post_id'] ) &&
+            ! empty( $_REQUEST['vp_preview_post_id'] ) &&
+            isset( $_REQUEST['vp_preview_nonce'] ) &&
+            ! empty( $_REQUEST['vp_preview_nonce'] ) &&
+            wp_verify_nonce( sanitize_key( $_REQUEST['vp_preview_nonce'] ), 'vp-ajax-nonce' )
+        ) {
+            $post_id = intval( $_REQUEST['vp_preview_post_id'] );
+        }
+
+        $post_id = $post_id ?? get_the_ID() ?? null;
+
+        if ( $post_id && get_post_meta( $post_id, '_vp_post_type_mapped', true ) ) {
+            $classes[] = 'visual-portfolio-archive';
+            $classes[] = 'archive';
+            $classes[] = 'post-type-archive';
+
+            $unused_classes = array( 'single', 'single-page', 'page', 'postid-' . $post_id, 'page-id-' . $post_id );
+            foreach ( $unused_classes as $unused_class ) {
+                $founding_key = array_search( $unused_class, $classes, true );
+                if ( false !== $founding_key ) {
+                    unset( $classes[ $founding_key ] );
+                }
+            }
+        }
+        return $classes;
+    }
+
+    /**
+     * Change Title for Archive Taxonomy pages.
+     *
+     * @param string $title - Post title.
+     * @param int    $id - Post ID.
+     * @return string
+     */
+    public function set_archive_title( $title, $id = 0 ) {
+        if ( $id && get_post_meta( $id, '_vp_post_type_mapped', true ) ) {
+            global $wp_query;
+
+            if ( isset( $wp_query->query['vp_category'] ) ) {
+                $category = get_term_by( 'slug', $wp_query->query['vp_category'], 'portfolio_category' );
+                // translators: %s - taxonomy name.
+                $title = sprintf( esc_html__( 'Portfolio Category: %s', 'visual-portfolio' ), esc_html( ucfirst( $category->name ) ) );
+            }
+
+            if ( isset( $wp_query->query['portfolio_tag'] ) ) {
+                $tag = get_term_by( 'slug', $wp_query->query['portfolio_tag'], 'portfolio_tag' );
+                // translators: %s - taxonomy name.
+                $title = sprintf( esc_html__( 'Portfolio Tag: %s', 'visual-portfolio' ), esc_html( ucfirst( $tag->name ) ) );
+            }
+        }
+        return $title;
+    }
+
+    /**
+     * Add filter items.
+     *
+     * @param array $terms - Current terms.
+     * @param array $vp_options - Current vp_list options.
+     * @return array
+     */
+    public function add_filter_items( $terms, $vp_options ) {
+        if (
+            isset( $_REQUEST['vp_preview_post_id'] ) &&
+            ! empty( $_REQUEST['vp_preview_post_id'] ) &&
+            isset( $_REQUEST['vp_preview_nonce'] ) &&
+            ! empty( $_REQUEST['vp_preview_nonce'] ) &&
+            wp_verify_nonce( sanitize_key( $_REQUEST['vp_preview_nonce'] ), 'vp-ajax-nonce' )
+        ) {
+            $post_id = intval( $_REQUEST['vp_preview_post_id'] );
+        }
+
+        $post_id = $post_id ?? get_the_ID() ?? null;
+
+        if (
+            $post_id &&
+            get_post_meta( $post_id, '_vp_post_type_mapped', true ) &&
+            'current_query' === $vp_options['posts_source'] &&
+            'post-based' === $vp_options['content_source']
+        ) {
+
+            $query_opts = Visual_Portfolio_Get::get_query_params( $vp_options, true );
+            // Get active item.
+            $active_item     = Visual_Portfolio_Get::get_filter_active_item( $query_opts );
+            $portfolio_query = new WP_Query(
+                array(
+                    'post_type'      => 'portfolio',
+                    'posts_per_page' => -1,
+                )
+            );
+            $term_items      = Visual_Portfolio_Get::get_posts_terms( $portfolio_query, $active_item );
+
+            // Add 'All' active item.
+            if ( ! empty( $term_items['terms'] ) && $vp_options['filter_text_all'] ) {
+                array_unshift(
+                    $term_items['terms'],
+                    array(
+                        'filter'      => '*',
+                        'label'       => $vp_options['filter_text_all'],
+                        'description' => false,
+                        'count'       => false,
+                        'id'          => 0,
+                        'parent'      => 0,
+                        'active'      => ! $term_items['there_is_active'],
+                        'url'         => Visual_Portfolio_Get::get_pagenum_link(
+                            array(
+                                'vp_filter' => '',
+                                'vp_page'   => 1,
+                            )
+                        ),
+                        'class'       => 'vp-filter__item' . ( ! $term_items['there_is_active'] ? ' vp-filter__item-active' : '' ),
+                    )
+                );
+            }
+            if ( ! empty( $term_items['terms'] ) ) {
+                $terms = $term_items['terms'];
+            }
+        }
+
+        return $terms;
     }
 
     /**
@@ -143,6 +287,8 @@ class Visual_Portfolio_Archive_Mapping {
             $permalinks['portfolio_base'] = str_replace( '%portfolio_page_slug%', self::get_portfolio_slug(), $permalinks['portfolio_base'] );
         }
 
+        $permalinks['portfolio_base'] = ltrim( $permalinks['portfolio_base'], '/\\' );
+
         $permalinks['portfolio_base'] = untrailingslashit( $permalinks['portfolio_base'] );
         $permalinks['category_base']  = untrailingslashit( $permalinks['category_base'] );
         $permalinks['tag_base']       = untrailingslashit( $permalinks['tag_base'] );
@@ -177,18 +323,18 @@ class Visual_Portfolio_Archive_Mapping {
      */
     public function settings() {
         /* translators: %s: Home URL */
-        echo wp_kses_post( wpautop( sprintf( __( 'If you like, you may enter custom structures for your portfolio URLs here. For example, using <code>portfolio</code> would make your portfolio links like <code>%sportfolio/sample-portfolio/</code>. This setting affects portfolio URLs only, not things such as portfolio categories.', 'visual-portfolio' ), esc_url( home_url( '/' ) ) ) ) );
+        echo wp_kses_post( wpautop( sprintf( __( 'If you like, you may enter custom structures for your portfolio URLs here. For example, using <code>portfolio</code> would make your portfolio links like <code>%sportfolio/sample-portfolio/</code>. This setting affects portfolio URLs only, not things such as portfolio categories. We also recommend you use the <code>%%portfolio_page_slug%%</code> slug, which will automatically use the slug of you Portfolio Archive page.', 'visual-portfolio' ), esc_url( home_url( '/' ) ) ) ) );
 
         $page_slug    = '%portfolio_page_slug%';
         $default_slug = _x( 'portfolio', 'default-slug', 'visual-portfolio' );
         $current_base = trailingslashit( $this->permalinks['portfolio_base'] );
         $structures   = array(
             0  => '',
-            1  => '/' . trailingslashit( $page_slug ),
-            2  => '/' . trailingslashit( $page_slug ) . trailingslashit( '%portfolio_category%' ),
+            1  => trailingslashit( $page_slug ),
+            2  => trailingslashit( $page_slug ) . trailingslashit( '%portfolio_category%' ),
 
             // Only used in the html output in the settings.
-            99 => '/' . trailingslashit( $default_slug ),
+            99 => trailingslashit( $default_slug ),
         );
 
         ?>
@@ -253,23 +399,28 @@ class Visual_Portfolio_Archive_Mapping {
         }
 
         // We need to save the options ourselves; settings api does not trigger save for the permalinks page.
-        // phpcs:ignore
-        if ( isset( $_POST['permalink_structure'], $_POST['vp-permalinks-nonce'], $_POST['vp_category_slug'], $_POST['vp_tag_slug'] ) && wp_verify_nonce( wp_unslash( $_POST['vp-permalinks-nonce'] ), 'vp-permalinks' ) ) {
-
-            $permalinks = (array) get_option( 'portfolio_permalinks', array() );
-            // phpcs:ignore
-            $permalinks['category_base'] = wp_unslash( $_POST['vp_category_slug'] );
-            // phpcs:ignore
-            $permalinks['tag_base']      = wp_unslash( $_POST['vp_tag_slug'] );
+        if (
+            isset( $_POST['permalink_structure'], $_POST['vp-permalinks-nonce'], $_POST['vp_category_slug'], $_POST['vp_tag_slug'] ) &&
+            wp_verify_nonce( sanitize_key( $_POST['vp-permalinks-nonce'] ), 'vp-permalinks' )
+        ) {
+            $permalinks                  = (array) get_option( 'portfolio_permalinks', array() );
+            $permalinks['category_base'] = sanitize_text_field( wp_unslash( $_POST['vp_category_slug'] ) );
+            $permalinks['tag_base']      = sanitize_text_field( wp_unslash( $_POST['vp_tag_slug'] ) );
 
             // Generate portfolio base.
-            // phpcs:ignore
-            $portfolio_base = isset( $_POST['portfolio_permalink'] ) ? wp_unslash( $_POST['portfolio_permalink'] ) : '';
+            // After WordPress update to 6.1 version we encountered an error saving permalinks.
+            // Thus, the data stored in permalinks is now checked for the presence of % symbols in their strings.
+            // When validating a 'custom' value, there is no percentage in this line, which generates an error.
+            // Text of error: A structure tag is required when using custom permalinks.
+            // This has now been fixed by adding a strict check on the 'custom' value.
+            $portfolio_base = isset( $_POST['portfolio_permalink'] ) &&
+                            'custom' !== $_POST['portfolio_permalink'] ?
+                            sanitize_option( 'permalink_structure', wp_unslash( $_POST['portfolio_permalink'] ) ) :
+                            ( isset( $_POST['portfolio_permalink'] ) ? 'custom' : '' );
 
             if ( 'custom' === $portfolio_base ) {
                 if ( isset( $_POST['portfolio_permalink_structure'] ) ) {
-                    // phpcs:ignore
-                    $portfolio_base = preg_replace( '#/+#', '/', '/' . str_replace( '#', '', trim( wp_unslash( $_POST['portfolio_permalink_structure'] ) ) ) );
+                    $portfolio_base = preg_replace( '#/+#', '/', '/' . str_replace( '#', '', trim( sanitize_option( 'permalink_structure', wp_unslash( $_POST['portfolio_permalink_structure'] ) ) ) ) );
                 } else {
                     $portfolio_base = '/';
                 }
@@ -362,6 +513,7 @@ class Visual_Portfolio_Archive_Mapping {
 
         if ( is_post_type_archive( $post_type ) && '' !== $this->archive_page && $query->is_main_query() ) {
             $post_id = absint( $this->archive_page );
+            $post_id = Visual_Portfolio_3rd_WPML::get_object_id( $post_id );
             $query->set( 'post_type', 'page' );
             $query->set( 'page_id', $post_id );
             $query->set( 'original_archive_type', 'page' );
@@ -386,16 +538,12 @@ class Visual_Portfolio_Archive_Mapping {
                 ! empty( $query->query['vp_category'] ) &&
                 (
                     (
-                        // phpcs:ignore
-                        isset( $_GET['vp_filter'] ) &&
-                        // phpcs:ignore
-                        ! empty( $_GET['vp_filter'] )
+                        // phpcs:ignore WordPress.Security.NonceVerification
+                        isset( $_GET['vp_filter'] ) && ! empty( $_GET['vp_filter'] )
                     ) ||
                     (
-                        // phpcs:ignore
-                        isset( $_REQUEST['vpf_ajax_call'] ) &&
-                        // phpcs:ignore
-                        $_REQUEST['vpf_ajax_call']
+                        // phpcs:ignore WordPress.Security.NonceVerification
+                        isset( $_REQUEST['vpf_ajax_call'] ) && settype( sanitize_text_field( wp_unslash( $_REQUEST['vpf_ajax_call'] ) ), 'bool' )
                     )
                 )
             ) {
@@ -406,10 +554,8 @@ class Visual_Portfolio_Archive_Mapping {
                 isset( $query->query['vp_page_query'] ) &&
                 ! empty( $query->query['vp_page_query'] ) &&
                 (
-                    // phpcs:ignore
-                    isset( $_REQUEST['vpf_ajax_call'] ) &&
-                    // phpcs:ignore
-                    $_REQUEST['vpf_ajax_call']
+                    // phpcs:ignore WordPress.Security.NonceVerification
+                    isset( $_REQUEST['vpf_ajax_call'] ) && settype( sanitize_text_field( wp_unslash( $_REQUEST['vpf_ajax_call'] ) ), 'bool' )
                 )
             ) {
                 unset( $query->query['vp_page_query'] );
@@ -426,10 +572,19 @@ class Visual_Portfolio_Archive_Mapping {
      * @return array
      */
     public function extend_query_args( $args, $options ) {
-        // phpcs:ignore
-        $post_id = $_REQUEST['vp_preview_post_id'] ?? $args['page_id'] ?? null;
+        if (
+            isset( $_REQUEST['vp_preview_post_id'] ) &&
+            ! empty( $_REQUEST['vp_preview_post_id'] ) &&
+            isset( $_REQUEST['vp_preview_nonce'] ) &&
+            ! empty( $_REQUEST['vp_preview_nonce'] ) &&
+            wp_verify_nonce( sanitize_key( $_REQUEST['vp_preview_nonce'] ), 'vp-ajax-nonce' )
+        ) {
+            $post_id = intval( $_REQUEST['vp_preview_post_id'] );
+        }
 
-        if ( 'current_query' === $options['posts_source'] && isset( $post_id ) && $post_id ) {
+        $post_id = $post_id ?? $args['page_id'] ?? null;
+
+        if ( $post_id && 'current_query' === $options['posts_source'] ) {
             $post_meta = get_post_meta( (int) $post_id, '_vp_post_type_mapped', true );
             if ( ! empty( $post_meta ) && $post_meta ) {
 
@@ -449,6 +604,7 @@ class Visual_Portfolio_Archive_Mapping {
                 }
 
                 unset( $args['p'] );
+                $args['posts_per_page'] = $this->posts_per_page;
             }
         }
         return $args;
@@ -462,7 +618,7 @@ class Visual_Portfolio_Archive_Mapping {
      */
     public function unset_pagination_archive_page( $options ) {
         global $wp_query;
-        if ( $wp_query && isset( $wp_query->query_vars ) && is_array( $wp_query->query_vars ) ) {
+        if ( $wp_query && isset( $wp_query->query_vars ) && is_array( $wp_query->query_vars ) && 'current_query' === $options['posts_source'] ) {
             $is_page_archive = $wp_query->query_vars['vp_page_archive'] ?? false;
             if ( $is_page_archive ) {
                 foreach ( $options['layout_elements'] as $position => $container ) {
@@ -470,8 +626,10 @@ class Visual_Portfolio_Archive_Mapping {
                         $key = array_search( 'pagination', $container['elements'], true );
                         if ( false !== $key && isset( $options['pagination'] ) ) {
                             if ( 'paged' === $options['pagination'] || is_tax() ) {
-                                // phpcs:ignore
-                                $options['start_page'] = $wp_query->query_vars['vp_page_query'] ?? $_REQUEST['vp_page'] ?? 1;
+                                // phpcs:ignore WordPress.Security.NonceVerification
+                                $vp_page = isset( $_REQUEST['vp_page'] ) && ! empty( $_REQUEST['vp_page'] ) ? sanitize_option( 'posts_per_page', wp_unslash( $_REQUEST['vp_page'] ) ) : null;
+
+                                $options['start_page'] = $wp_query->query_vars['vp_page_query'] ?? $vp_page ?? 1;
                             } else {
                                 unset( $options['layout_elements'][ $position ]['elements'][ $key ] );
                             }
@@ -576,8 +734,14 @@ class Visual_Portfolio_Archive_Mapping {
      */
     private static function delete_post_type_mapped_meta() {
         global $wpdb;
-        $query = "delete from {$wpdb->postmeta} where meta_key = '_vp_post_type_mapped'";
-        $wpdb->query( $query ); // phpcs:ignore
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        $wpdb->query(
+            $wpdb->prepare(
+                "DELETE FROM %s
+                WHERE meta_key = '_vp_post_type_mapped'",
+                $wpdb->postmeta
+            )
+        );
     }
 
     /**
@@ -587,7 +751,9 @@ class Visual_Portfolio_Archive_Mapping {
      * @return void
      */
     public static function create_archive_page( $custom_slug = 'portfolio' ) {
-        if ( ! get_option( '_vp_add_archive_page' ) ) {
+        if ( ! get_option( '_vp_add_archive_page' ) && ! get_option( '_vp_trying_to_add_archive_page' ) ) {
+
+            add_option( '_vp_trying_to_add_archive_page', true );
 
             $args = array(
                 'post_title'    => esc_html__( 'Portfolio', 'visual-portfolio' ),

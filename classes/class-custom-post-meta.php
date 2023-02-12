@@ -18,7 +18,7 @@ class Visual_Portfolio_Custom_Post_Meta {
      */
     public static function init() {
         // add post formats.
-        add_action( 'after_setup_theme', array( __CLASS__, 'add_video_post_format' ), 99 );
+        add_action( 'after_setup_theme', array( __CLASS__, 'add_extra_post_format' ), 99 );
         add_action( 'init', array( __CLASS__, 'register_post_meta' ) );
         add_action( 'add_meta_boxes', array( __CLASS__, 'add_post_format_metaboxes' ), 1 );
         add_action( 'save_post', array( __CLASS__, 'save_post_format_metaboxes' ) );
@@ -43,10 +43,10 @@ class Visual_Portfolio_Custom_Post_Meta {
     /**
      * Add video post format.
      */
-    public static function add_video_post_format() {
+    public static function add_extra_post_format() {
         global $_wp_theme_features;
 
-        $formats = array( 'video' );
+        $formats = array( 'image', 'video' );
 
         // Add existing formats.
         if ( isset( $_wp_theme_features['post-formats'] ) && isset( $_wp_theme_features['post-formats'][0] ) ) {
@@ -62,7 +62,12 @@ class Visual_Portfolio_Custom_Post_Meta {
      */
     public static function register_post_meta() {
         $post_type_names = array_keys( get_post_types() );
+
         foreach ( $post_type_names as $post_type ) {
+            if ( ! is_post_type_viewable( $post_type ) ) {
+                continue;
+            }
+
             // Register meta for all post types.
             register_meta(
                 'post',
@@ -87,10 +92,10 @@ class Visual_Portfolio_Custom_Post_Meta {
                             'type'       => 'object',
                             'properties' => array(
                                 'x' => array(
-                                    'type' => 'string',
+                                    'type' => 'number',
                                 ),
                                 'y' => array(
-                                    'type' => 'string',
+                                    'type' => 'number',
                                 ),
                             ),
                         ),
@@ -212,7 +217,6 @@ class Visual_Portfolio_Custom_Post_Meta {
 
         foreach ( $meta as $item ) {
             if ( isset( $_POST[ $item ] ) ) {
-                // phpcs:ignore
                 if ( is_array( $_POST[ $item ] ) ) {
                     $result = array_map( 'sanitize_text_field', wp_unslash( $_POST[ $item ] ) );
                 } else {

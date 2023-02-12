@@ -61,26 +61,36 @@ class Visual_Portfolio_Ask_Review_Notice {
         if ( ! $this->is_notice_allowed() ) {
             return;
         }
-
-        $message = '<p>';
-
-        // Translators: placeholder is the plugin name.
-        $message .= sprintf( esc_html__( 'Hey, we noticed you\'ve been using %s for more than two weeks now – that\'s awesome!', 'visual-portfolio' ), '<strong>' . _x( 'Visual Portfolio', 'plugin name inside the review notice', 'visual-portfolio' ) . '</strong>' );
-        $message .= '<br>';
-
-        $message .= esc_html__( 'Could you please do us a BIG favor and give it a rating on WordPress.org to help us spread the word and boost our motivation?', 'visual-portfolio' ) . '</p>
-            <p>
-                <a href="https://wordpress.org/support/plugin/visual-portfolio/reviews/?filter=5#new-post" class="vpf-review-plugin-notice-dismiss" data-vpf-review-action="yes" target="_blank" rel="noopener noreferrer"><strong>' . esc_html__( 'Yes, you deserve it', 'visual-portfolio' ) . '</strong></a><br>
-                <a href="#" class="vpf-review-plugin-notice-dismiss" data-vpf-review-action="later">' . esc_html__( 'No, maybe later', 'visual-portfolio' ) . '</a><br>
-                <a href="#" class="vpf-review-plugin-notice-dismiss" data-vpf-review-action="already">' . esc_html__( 'I already did', 'visual-portfolio' ) . '</a>
-            </p>';
-
         ?>
-        <div class="notice notice-info" id="vpf-review-plugin-notice">
-            <?php
-            // phpcs:ignore
-            echo $message;
-            ?>
+        <div class="notice notice-info vpf-admin-notice" id="vpf-review-plugin-notice">
+            <div class="vpf-admin-notice-icon">
+                <i class="dashicons-visual-portfolio"></i>
+            </div>
+            <div class="vpf-admin-notice-content">
+                <h3><?php esc_html_e( 'Satisfied using Visual Portfolio?', 'visual-portfolio' ); ?></h3>
+                <p>
+                    <?php
+                        // translators: %s - Plugin name.
+                        echo wp_kses_post( sprintf( __( 'Hey, we noticed you\'ve been using %s for more than two weeks now – that\'s awesome!', 'visual-portfolio' ), '<strong>' . _x( 'Visual Portfolio', 'plugin name inside the review notice', 'visual-portfolio' ) . '</strong>' ) );
+                    ?>
+                    <br>
+                    <?php esc_html_e( 'Could you please do us a BIG favor and give it a rating on WordPress.org to help us spread the word and boost our motivation?', 'visual-portfolio' ); ?>
+                </p>
+                <p>
+                    <a href="https://wordpress.org/support/plugin/visual-portfolio/reviews/?filter=5#new-post" class="vpf-review-plugin-notice-dismiss" data-vpf-review-action="yes" target="_blank" rel="noopener noreferrer">
+                        <strong>
+                            <?php esc_html_e( 'Yes, you deserve it', 'visual-portfolio' ); ?>
+                        </strong>
+                    </a>
+                    <br>
+                    <a href="#" class="vpf-review-plugin-notice-dismiss" data-vpf-review-action="later">
+                        <?php esc_html_e( 'No, maybe later', 'visual-portfolio' ); ?>
+                    </a><br>
+                    <a href="#" class="vpf-review-plugin-notice-dismiss" data-vpf-review-action="already">
+                        <?php esc_html_e( 'I already did', 'visual-portfolio' ); ?>
+                    </a>
+                </p>
+            </div>
         </div>
         <?php
     }
@@ -93,7 +103,7 @@ class Visual_Portfolio_Ask_Review_Notice {
             return;
         }
 
-        wp_enqueue_script( 'visual-portfolio-ask-review-notice', visual_portfolio()->plugin_url . 'assets/admin/js/ask-review-notice.min.js', array( 'jquery' ), '2.15.6', true );
+        wp_enqueue_script( 'visual-portfolio-ask-review-notice', visual_portfolio()->plugin_url . 'assets/admin/js/ask-review-notice.min.js', array( 'jquery' ), '2.22.0', true );
         wp_localize_script(
             'visual-portfolio-ask-review-notice',
             'VPAskReviewNotice',
