@@ -2,125 +2,120 @@
 /**
  * Gutenberg block.
  *
- * @package ghostkit
+ * @package visual-portfolio
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
-    exit;
+	exit;
 }
 
 /**
  * Class Visual_Portfolio_Gutenberg_Saved_Block
  */
 class Visual_Portfolio_Gutenberg_Saved_Block {
-    /**
-     * Registered controls, that will be used in Gutenberg block.
-     *
-     * @var array
-     */
-    public $registered_controls = array();
+	/**
+	 * Registered controls, that will be used in Gutenberg block.
+	 *
+	 * @var array
+	 */
+	public $registered_controls = array();
 
-    /**
-     * Visual_Portfolio_Gutenberg_Saved_Block constructor.
-     */
-    public function __construct() {
-        add_action( 'init', array( $this, 'register_block' ), 11 );
-    }
+	/**
+	 * Visual_Portfolio_Gutenberg_Saved_Block constructor.
+	 */
+	public function __construct() {
+		add_action( 'init', array( $this, 'register_block' ), 11 );
+		add_action( 'admin_init', array( $this, 'register_block_layouts_editor' ), 11 );
+	}
 
-    /**
-     * Register Block.
-     */
-    public function register_block() {
-        if ( ! function_exists( 'register_block_type' ) ) {
-            return;
-        }
+	/**
+	 * Register Block.
+	 */
+	public function register_block() {
+		if ( ! function_exists( 'register_block_type_from_metadata' ) ) {
+			return;
+		}
 
-        // Default attributes.
-        $attributes = array(
-            'id' => array(
-                'type' => 'string',
-            ),
-            'align' => array(
-                'type' => 'string',
-            ),
-            'className' => array(
-                'type' => 'string',
-            ),
-            'anchor' => array(
-                'type' => 'string',
-            ),
-        );
+		register_block_type_from_metadata(
+			visual_portfolio()->plugin_path . 'gutenberg/block-saved',
+			array(
+				'render_callback' => array( $this, 'block_render' ),
+			)
+		);
 
-        register_block_type(
-            visual_portfolio()->plugin_path . 'gutenberg/block-saved',
-            array(
-                'render_callback' => array( $this, 'block_render' ),
-                'attributes'      => $attributes,
-            )
-        );
+		// Fallback.
+		register_block_type_from_metadata(
+			'nk/visual-portfolio',
+			array(
+				'render_callback' => array( $this, 'block_render' ),
+				'attributes'      => array(
+					'id' => array(
+						'type' => 'string',
+					),
+					'align' => array(
+						'type' => 'string',
+					),
+					'className' => array(
+						'type' => 'string',
+					),
+					'anchor' => array(
+						'type' => 'string',
+					),
+				),
+			)
+		);
+	}
 
-        // Fallback.
-        register_block_type(
-            'nk/visual-portfolio',
-            array(
-                'render_callback' => array( $this, 'block_render' ),
-                'attributes'      => $attributes,
-            )
-        );
-    }
+	/**
+	 * Register Block for Layouts Editor.
+	 */
+	public function register_block_layouts_editor() {
+		global $pagenow;
 
-    /**
-     * Block output
-     *
-     * @param array $attributes - block attributes.
-     *
-     * @return string
-     */
-    public function block_render( $attributes ) {
-        ob_start();
+		if (
+			'post.php' === $pagenow && isset( $_GET['post'] ) && 'vp_lists' === get_post_type( $_GET['post'] ) ||
+			'post-new.php' === $pagenow && isset( $_GET['post_type'] ) && 'vp_lists' === $_GET['post_type']
+		) {
+			register_block_type_from_metadata(
+				visual_portfolio()->plugin_path . 'gutenberg/layouts-editor/block'
+			);
+		}
+	}
 
-        $attributes = array_merge(
-            array(
-                'id'        => '',
-                'align'     => '',
-                'className' => '',
-            ),
-            $attributes
-        );
+	/**
+	 * Block output
+	 *
+	 * @param array $attributes - block attributes.
+	 *
+	 * @return string
+	 */
+	public function block_render( $attributes ) {
+		$attributes = array_merge(
+			array(
+				'id'        => '',
+				'align'     => '',
+				'className' => '',
+			),
+			$attributes
+		);
 
-        if ( ! $attributes['id'] ) {
-            return '';
-        }
+		if ( ! $attributes['id'] ) {
+			return '';
+		}
 
-        // WPML support.
+		// WPML support.
         // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-        $attributes['id'] = apply_filters( 'wpml_object_id', $attributes['id'], 'vp_lists', true );
+		$attributes['id'] = apply_filters( 'wpml_object_id', $attributes['id'], 'vp_lists', true );
 
-        $class_name = 'wp-block-visual-portfolio';
+		$class_name = 'wp-block-visual-portfolio';
 
-        if ( $attributes['align'] ) {
-            $class_name .= ' align' . $attributes['align'];
-        }
+		$wrapper_attributes = get_block_wrapper_attributes(
+			array(
+				'class' => $class_name,
+			)
+		);
 
-        if ( $attributes['className'] ) {
-            $class_name .= ' ' . $attributes['className'];
-        }
-        ?>
-        <div
-        <?php
-            echo ' class="' . esc_attr( $class_name ) . '"';
-            echo isset( $attributes['ghostkitSR'] ) && $attributes['ghostkitSR'] ? ' data-ghostkit-sr="' . esc_attr( $attributes['ghostkitSR'] ) . '"' : '';
-        ?>
-        >
-            <?php
-            // The function returns clean data because it includes templates that use escaping functions before output.
-            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-            echo Visual_Portfolio_Get::get( array( 'id' => $attributes['id'] ) );
-            ?>
-        </div>
-        <?php
-
-        return ob_get_clean();
-    }
+		return sprintf( '<div %1$s>%2$s</div>', $wrapper_attributes, Visual_Portfolio_Get::get( array( 'id' => $attributes['id'] ) ) );
+	}
 }
 new Visual_Portfolio_Gutenberg_Saved_Block();
